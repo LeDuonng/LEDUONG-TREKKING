@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Outdoor High Contrast Theme */
+html.theme-outdoor body {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+html.theme-outdoor .surface-card {
+  background-color: #ffffff !important;
+  border-color: #0f172a !important;
+  border-width: 2px !important;
+  color: #000000 !important;
+}
+html.theme-outdoor .muted-text {
+  color: #1e293b !important;
+}
+
+/* OLED Battery Saver Theme */
+html.theme-oled body {
+  background-color: #000000 !important;
+  color: #f8fafc !important;
+}
+html.theme-oled .surface-card {
+  background-color: #000000 !important;
+  border-color: #27272a !important;
+}
+html.theme-oled header,
+html.theme-oled aside,
+html.theme-oled nav {
+  background-color: #000000 !important;
+  border-color: #27272a !important;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}

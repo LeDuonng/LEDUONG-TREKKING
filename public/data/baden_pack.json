@@ -1,0 +1,66 @@
+{
+  "packId": "pack-baden-v1",
+  "version": "1.0.0",
+  "mountain": {
+    "id": "mtn-baden-tayninh",
+    "name": "Núi Bà Đen",
+    "location": "Núi Bà Đen, Tây Ninh, Việt Nam",
+    "province": "Tây Ninh",
+    "country": "Việt Nam",
+    "lat": 11.3727,
+    "lon": 106.1676,
+    "elevationM": 986,
+    "description": "Khu vực khởi đầu mặc định của dự án. Dữ liệu GPX tuyến Cột Điện do chủ dự án cung cấp; các thông tin thực địa khác cần kiểm tra trực tiếp với Ban Quản lý trước chuyến đi.",
+    "difficulty": "Chưa xác minh",
+    "season": "Chưa xác minh",
+    "accessInfo": "Cần kiểm tra thông báo hiện hành của Ban Quản lý Khu du lịch Quốc gia Núi Bà Đen và đăng ký tại chốt kiểm soát trước khi leo.",
+    "safetyNotes": "Luôn đăng ký quân số tại chốt, không tách đoàn, mang đủ nước và rác cá nhân xuống núi.",
+    "emergencyNotes": "Hotline Đội cứu nạn BQL (24/24): 0276 387 5678 · Văn phòng BQL: 0276 3823 378 (cần xác minh lại tại chốt trước khi xuất phát).",
+    "references": [
+      {
+        "label": "Website Ban Quản lý Khu du lịch Quốc gia Núi Bà Đen",
+        "url": "https://khudulichnuibaden.tayninh.gov.vn/",
+        "verifiedAt": "2026-12-05"
+      }
+    ],
+    "pois": [],
+    "source": "Gói dữ liệu khởi đầu do chủ dự án cung cấp (từ V2.6.3)",
+    "verifiedAt": "2026-12-05",
+    "createdAt": "2026-12-05T00:00:00.000Z",
+    "updatedAt": "2026-12-14T00:00:00.000Z"
+  },
+  "trailFiles": [
+    {
+      "id": "trl-baden-cot-dien-v1",
+      "file": "./data/baden_cot_dien.gpx",
+      "name": "Đường Cột Điện (Núi Bà Đen)",
+      "difficulty": "Chưa xác minh",
+      "estimatedDurationMin": null,
+      "notes": "Track 214 điểm, 3 waypoint do chủ dự án cung cấp. Cao độ tham chiếu bổ sung từ đường đồng mức OpenTopoMap (45m–986m), không phải phép đo GNSS tại từng điểm.",
+      "source": "tuyen_cot_dien.gpx (chủ dự án cung cấp)",
+      "verifiedAt": null
+    }
+  ],
+  "starterTrip": {
+    "id": "trip-baden-starter",
+    "name": "Chuyến đi mẫu – Núi Bà Đen",
+    "location": "Núi Bà Đen, Tây Ninh, Việt Nam",
+    "date": "",
+    "daysCount": 1,
+    "audience": "Tùy chỉnh theo đoàn",
+    "status": "Đang chuẩn bị",
+    "rangerPhone": "02763875678",
+    "notes": "Khung chuyến đi khởi đầu có thể chỉnh sửa hoặc tạo chuyến mới cho bất kỳ ngọn núi nào.",
+    "schedule": [
+      { "id": "sch-1", "day": 1, "time": "Trước khi leo", "title": "Đăng ký tại chốt kiểm soát", "note": "Kiểm tra thông báo mở tuyến hiện hành và khai báo quân số." }
+    ],
+    "checklist": [
+      { "id": "chk-1", "category": "Nước uống và thực phẩm", "name": "Nước uống (tối thiểu 1.5–2 lít)", "qty": 3, "unitWeight": 520, "priority": "Bắt buộc", "checked": false, "packed": false, "isWaterOrFood": true },
+      { "id": "chk-2", "category": "Thiết bị điện tử", "name": "Điện thoại đã tải bản đồ & GPX offline", "qty": 1, "unitWeight": 200, "priority": "Bắt buộc", "checked": false, "packed": false },
+      { "id": "chk-3", "category": "Dụng cụ an toàn", "name": "Đèn pin đội đầu & Còi cứu hộ", "qty": 1, "unitWeight": 115, "priority": "Bắt buộc", "checked": false, "packed": false }
+    ],
+    "basePackWeightGrams": 0,
+    "targetPackGrams": 3000,
+    "teamMembers": []
+  }
+}

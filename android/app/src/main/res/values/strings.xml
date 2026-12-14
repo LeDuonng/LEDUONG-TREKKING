@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">▲ LE DUONG TREKKING</string>
+    <string name="title_activity_main">▲ LE DUONG TREKKING</string>
+    <string name="package_name">com.leduong.trekking</string>
+    <string name="custom_url_scheme">com.leduong.trekking</string>
+</resources>

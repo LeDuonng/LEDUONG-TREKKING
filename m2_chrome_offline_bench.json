@@ -1,0 +1,26 @@
+{
+  "executedAt": "2026-12-14T09:40:32.013Z",
+  "environment": "Windows Desktop Headless Chrome WebGL (NOT real Android device)",
+  "status": "PASS",
+  "externalRequests": 0,
+  "runtimeErrors": 0,
+  "offline3dAndDemCheck": {
+    "gridShaOk": true,
+    "demShaOk": true,
+    "demReadEle": 0,
+    "demSlopeDeg": 0,
+    "terrainEnabled": true,
+    "exaggeration": 1.6
+  },
+  "flythroughBenchmark": {
+    "frames": 90,
+    "avgMs": 14.74,
+    "p95Ms": 15.1,
+    "fps": 67.8,
+    "setDataCountDuringFly": 0,
+    "hudUpdateCountDuringFly": 13,
+    "contextLostCount": 0,
+    "heapBeforeMB": 16.34,
+    "heapAfterMB": 27
+  }
+}
