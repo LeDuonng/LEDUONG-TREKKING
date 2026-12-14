@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
 
 /**
  * Receives GPX/KML/KMZ/GeoJSON/JSON/PMTiles files from Android shares, file managers,
- * and an explicit SAF ACTION_OPEN_DOCUMENT picker (*/* MIME type so unknown extensions
+ * and an explicit SAF ACTION_OPEN_DOCUMENT picker (wildcard MIME type so unknown extensions
  * like .gpx/.kml/.geojson/.pmtiles are never greyed out in HyperOS / DocumentsUI).
  */
 @CapacitorPlugin(name = "NativeFileIntent")
@@ -135,7 +135,7 @@ class NativeFileIntentPlugin : Plugin() {
     }
 
     /**
-     * Opens Android Storage Access Framework (ACTION_OPEN_DOCUMENT) with type="*/*"
+     * Opens Android Storage Access Framework (ACTION_OPEN_DOCUMENT) with wildcard MIME type
      * so files with custom trekking extensions (.gpx, .kml, .kmz, .geojson, .pmtiles)
      * are always tappable inside Xiaomi HyperOS / DocumentsUI file pickers.
      */
