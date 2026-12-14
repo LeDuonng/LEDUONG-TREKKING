@@ -119,9 +119,35 @@ export function renderSettingsView(container: HTMLElement, store: AppStore): voi
     actions.appendChild(actionButton('Mở cài đặt ứng dụng', () => NativeTracking.openAppSettings()));
     actions.appendChild(actionButton('Cài đặt vị trí', () => NativeTracking.openLocationSettings()));
     actions.appendChild(actionButton('Cài đặt pin', () => NativeTracking.openBatteryOptimizationSettings()));
+    const testIslandBtn = createEl('button', 'rounded-xl bg-[#D95D1E] text-white px-3.5 py-2 text-xs font-bold', 'Thử Hyper Island (K60 Ultra)');
+    testIslandBtn.type = 'button';
+    testIslandBtn.onclick = async () => {
+      try {
+        const res = await NativeTracking.testHyperIsland();
+        showToast(
+          `Đã gửi thông báo Hyper Island (OS protocol ${res.protocol}, Focus: ${res.focusPermission ? 'Bật' : 'Chưa cấp'}).`,
+          res.focusPermission ? 'success' : 'info'
+        );
+      } catch (err) {
+        showToast((err as Error).message || 'Không thể gửi thử nghiệm Hyper Island.', 'error');
+      }
+    };
+    actions.appendChild(testIslandBtn);
     permCard.appendChild(actions);
     permCard.appendChild(createEl('p', 'text-[11px] leading-relaxed text-slate-500', 'Khi ROM báo Focus protocol OS2/OS3 và quyền Focus đã bật, app sẽ đính kèm payload Focus/Hyper Island theo cấu trúc ví dụ công khai của Xiaomi. Việc hiển thị thật vẫn phụ thuộc template được Xiaomi hỗ trợ/cấp quyền trên đúng ROM; thông báo Foreground Service Android luôn là phương án dự phòng.'));
     container.appendChild(permCard);
     void refresh();
   }
+
+  const k60Card = createEl('section', 'surface-card rounded-2xl bg-white dark:bg-[#111A17] border border-slate-200 dark:border-slate-800 p-5 space-y-2 text-xs');
+  k60Card.appendChild(createEl('h3', 'font-bold text-sm', 'Hướng dẫn tối ưu cho Redmi K60 Ultra (HyperOS 3)'));
+  const steps = createEl('ul', 'list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-300 leading-relaxed');
+  [
+    'Pin & Hiệu năng: Nhấn giữ icon app → Thông tin ứng dụng → Tiết kiệm pin → Chọn "Không hạn chế".',
+    'Chống xóa đa nhiệm: Mở màn hình Đa nhiệm (Recents) → Nhấn giữ thẻ LE DUONG TREKKING → Chọn biểu tượng Ổ khóa.',
+    'Tự khởi chạy (Autostart): Bật "Tự khởi chạy chạy nền" để Foreground Service tự phục hồi nếu hệ thống thu hồi RAM.',
+    'Hyper Island: Bật quyền Thông báo & Focus Notification (nếu ROM hỗ trợ) để hiện quãng đường và thời gian trên đảo động.'
+  ].forEach((t) => steps.appendChild(createEl('li', '', t)));
+  k60Card.appendChild(steps);
+  container.appendChild(k60Card);
 }

@@ -240,3 +240,83 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (min-width: 1024px) {
   .more-sheet-backdrop { display: none !important; }
 }
+
+
+/* -------------------------------------------------------------------------- */
+/* Alpine Topo Theme Tokens & HyperOS 3 Dynamic Island Pill                   */
+/* -------------------------------------------------------------------------- */
+:root {
+  --alpine-pine: #0B3B2E;
+  --alpine-blaze: #D95D1E;
+  --alpine-stone: #F4F6F4;
+  --alpine-surface: #FFFFFF;
+}
+
+.dark {
+  --alpine-stone: #090F0D;
+  --alpine-surface: #111A17;
+}
+
+.surface-card {
+  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hyper-island-bar {
+  position: fixed;
+  top: calc(var(--app-safe-top) + 0.45rem);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  pointer-events: none;
+}
+.hyper-island-bar.hidden {
+  display: none;
+}
+.hyper-island-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.15rem;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  background: #070A09;
+  color: #F8FAFC;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hyper-island-pill:active {
+  transform: scale(0.96);
+}
+.island-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #10B981;
+  flex-shrink: 0;
+}
+.island-dot.paused {
+  background: #F59E0B;
+}
+.island-dot.sim {
+  background: #FB923C;
+}
+.island-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #6EE7B7;
+}
+.island-sep {
+  color: #64748B;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-card, .hyper-island-pill {
+    transition: none !important;
+  }
+}

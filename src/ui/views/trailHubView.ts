@@ -3,6 +3,7 @@ import { createEl } from '../../core/sanitize';
 import type { Mountain, Trail } from '../../core/types';
 import { buildGeoJson, buildGpxXml, buildKmlXml } from '../../geo/parsers';
 import { drawDecimatedElevationChart, renderOfflineRoutePreviewSvg } from '../charts';
+import { pickLocalFile } from '../../native/androidIntentBridge';
 import { downloadTextFile, openModal, showToast } from '../feedback';
 import { createIconSvg } from '../icons';
 
@@ -184,7 +185,7 @@ export function renderTrailHubView(container: HTMLElement, store: AppStore): voi
 
   const fileIn = createEl('input', 'hidden');
   fileIn.type = 'file';
-  fileIn.accept = '.gpx,.kml,.kmz,.geojson,.json';
+  fileIn.accept = '*/*';
   fileIn.onchange = async () => {
     const f = fileIn.files?.[0];
     if (!f) return;
@@ -203,7 +204,17 @@ export function renderTrailHubView(container: HTMLElement, store: AppStore): voi
   impBtn.type = 'button';
   impBtn.appendChild(createIconSvg('upload', 'w-4 h-4'));
   impBtn.appendChild(createEl('span', '', 'Nhập GPX / KML / KMZ / GeoJSON'));
-  impBtn.onclick = () => fileIn.click();
+  impBtn.onclick = async () => {
+    try {
+      const f = await pickLocalFile(['.gpx', '.kml', '.kmz', '.geojson', '.json']);
+      if (!f) return;
+      const trail = await store.importRouteIntoMountain(f, store.getActiveMountain()?.id ?? null);
+      const count = trail.segments.reduce((s, seg) => s + seg.length, 0);
+      showToast(`Đã nhập tuyến "${trail.name}" (${count.toLocaleString('vi-VN')} điểm, ${trail.segments.length} đoạn).`, 'success');
+    } catch (err) {
+      showToast((err as Error).message || 'Không thể đọc tệp tuyến.', 'error');
+    }
+  };
 
   hBtns.append(addMtnBtn, impBtn, fileIn);
   header.appendChild(hBtns);

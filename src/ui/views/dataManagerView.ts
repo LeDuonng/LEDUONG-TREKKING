@@ -1,5 +1,6 @@
 import type { AppStore } from '../../core/appStore';
 import { createEl } from '../../core/sanitize';
+import { pickLocalFile } from '../../native/androidIntentBridge';
 import { downloadTextFile, showToast } from '../feedback';
 import { createIconSvg } from '../icons';
 
@@ -40,7 +41,7 @@ export function renderDataManagerView(container: HTMLElement, store: AppStore): 
 
   const jsonInput = createEl('input', 'hidden');
   jsonInput.type = 'file';
-  jsonInput.accept = '.json,application/json';
+  jsonInput.accept = '*/*';
   jsonInput.onchange = async () => {
     const file = jsonInput.files?.[0];
     if (!file) return;
@@ -73,7 +74,20 @@ export function renderDataManagerView(container: HTMLElement, store: AppStore): 
   importBtn.type = 'button';
   importBtn.appendChild(createIconSvg('upload', 'w-4 h-4'));
   importBtn.appendChild(createEl('span', '', 'Nhập Backup V2.6.3 / V3'));
-  importBtn.onclick = () => jsonInput.click();
+  importBtn.onclick = async () => {
+    try {
+      const file = await pickLocalFile(['.json']);
+      if (!file) return;
+      const text = await file.text();
+      const res = await store.importBackupJsonText(text, replaceCheck.checked);
+      showToast(
+        `Đã nhập backup ${res.format.toUpperCase()}: ${res.trailsCount} tuyến, ${res.tripsCount} chuyến, ${res.tracksCount} lịch sử.`,
+        'success'
+      );
+    } catch (err) {
+      showToast((err as Error).message || 'Không thể nhập tệp sao lưu JSON.', 'error');
+    }
+  };
 
   const rollbackBtn = createEl('button', 'px-3.5 py-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center gap-1.5');
   rollbackBtn.type = 'button';
@@ -93,7 +107,7 @@ export function renderDataManagerView(container: HTMLElement, store: AppStore): 
 
   const routeIn = createEl('input', 'hidden');
   routeIn.type = 'file';
-  routeIn.accept = '.gpx,.kml,.kmz,.geojson,.json';
+  routeIn.accept = '*/*';
   routeIn.onchange = async () => {
     const file = routeIn.files?.[0];
     if (!file) return;
@@ -111,7 +125,16 @@ export function renderDataManagerView(container: HTMLElement, store: AppStore): 
   routeBtn.type = 'button';
   routeBtn.appendChild(createIconSvg('fileUp', 'w-4 h-4'));
   routeBtn.appendChild(createEl('span', '', 'Nhập tệp GPX / KML / KMZ / GeoJSON'));
-  routeBtn.onclick = () => routeIn.click();
+  routeBtn.onclick = async () => {
+    try {
+      const file = await pickLocalFile(['.gpx', '.kml', '.kmz', '.geojson', '.json']);
+      if (!file) return;
+      const trail = await store.importRouteIntoMountain(file, store.getActiveMountain()?.id ?? null);
+      showToast(`Đã nhập "${trail.name}" (${trail.sourceFormat.toUpperCase()}).`, 'success');
+    } catch (err) {
+      showToast((err as Error).message || 'Lỗi nhập tệp tuyến.', 'error');
+    }
+  };
 
   const dataNote = createEl('p', 'rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-3 text-[11px] leading-relaxed text-slate-500', 'Không đính kèm GPX hoặc dữ liệu địa điểm chưa xác minh. Hãy tạo Mountain mới hoặc nhập tuyến GPX/KML/KMZ/GeoJSON do bạn có nguồn tin cậy.');
 

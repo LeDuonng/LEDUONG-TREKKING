@@ -18,16 +18,16 @@ import { renderTrailHubView } from './ui/views/trailHubView';
 import { renderTripManagerView } from './ui/views/tripManagerView';
 
 const TABS: Array<{ id: AppTab; label: string; shortLabel: string; icon: IconName }> = [
-  { id: 'dashboard', label: '1. Tổng quan', shortLabel: 'Tổng quan', icon: 'compass' },
-  { id: 'map', label: '2. Bản đồ 2D/3D', shortLabel: 'Bản đồ', icon: 'map' },
-  { id: 'tracker', label: '3. Máy đo GPS', shortLabel: 'Tracker', icon: 'activity' },
-  { id: 'trails', label: '4. Trail Hub', shortLabel: 'Trail Hub', icon: 'mountain' },
-  { id: 'trips', label: '5. Chuyến đi', shortLabel: 'Chuyến đi', icon: 'trips' },
-  { id: 'journal', label: '6. Nhật ký & Story', shortLabel: 'Nhật ký', icon: 'journal' },
-  { id: 'safety', label: '7. An toàn & SOS', shortLabel: 'SOS', icon: 'shield' },
-  { id: 'tools', label: '8. Outdoor Tools', shortLabel: 'Công cụ', icon: 'wrench' },
-  { id: 'data', label: '9. Dữ liệu & Backup', shortLabel: 'Dữ liệu', icon: 'database' },
-  { id: 'settings', label: '10. Cài đặt', shortLabel: 'Cài đặt', icon: 'settings' }
+  { id: 'dashboard', label: 'Tổng quan', shortLabel: 'Tổng quan', icon: 'compass' },
+  { id: 'map', label: 'Bản đồ 2D/3D', shortLabel: 'Bản đồ', icon: 'map' },
+  { id: 'tracker', label: 'Ghi hành trình', shortLabel: 'Tracker', icon: 'activity' },
+  { id: 'trails', label: 'Cung đường', shortLabel: 'Cung đường', icon: 'mountain' },
+  { id: 'trips', label: 'Lên kế hoạch', shortLabel: 'Chuyến đi', icon: 'trips' },
+  { id: 'journal', label: 'Nhật ký', shortLabel: 'Nhật ký', icon: 'journal' },
+  { id: 'safety', label: 'An toàn & SOS', shortLabel: 'SOS', icon: 'shield' },
+  { id: 'tools', label: 'Công cụ thực địa', shortLabel: 'Công cụ', icon: 'wrench' },
+  { id: 'data', label: 'Dữ liệu & Nhập file', shortLabel: 'Dữ liệu', icon: 'database' },
+  { id: 'settings', label: 'Cài đặt & HyperOS', shortLabel: 'Cài đặt', icon: 'settings' }
 ];
 
 const store = new AppStore();
@@ -233,7 +233,34 @@ async function bootstrap(): Promise<void> {
   try {
     await store.init();
     await tracker.restoreSession();
+    const islandBar = document.getElementById('hyper-island-bar');
+    const islandPill = document.getElementById('hyper-island-pill');
+    const islandTag = document.getElementById('island-mode-tag');
+    const islandDist = document.getElementById('island-dist');
+    const islandTime = document.getElementById('island-time');
+    const islandEle = document.getElementById('island-ele');
+    islandPill?.addEventListener('click', () => store.setTab('tracker'));
+
     tracker.subscribe((snap) => {
+      if (islandBar && islandPill) {
+        if (snap.session.isRecording) {
+          islandBar.classList.remove('hidden');
+          const dot = islandPill.querySelector('.island-dot');
+          if (dot) {
+            dot.className = `island-dot ${snap.session.isPaused ? 'paused' : snap.session.isSimulated ? 'sim' : ''}`;
+          }
+          if (islandTag) islandTag.textContent = snap.session.isSimulated ? 'GIẢ LẬP' : snap.session.isPaused ? 'TẠM DỪNG' : 'GPS';
+          if (islandDist) islandDist.textContent = `${(snap.stats.totalDistanceM / 1000).toFixed(2)} km`;
+          if (islandTime) {
+            const mins = Math.floor(snap.stats.movingTimeMs / 60000);
+            const secs = Math.floor((snap.stats.movingTimeMs % 60000) / 1000);
+            islandTime.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+          }
+          if (islandEle) islandEle.textContent = snap.lastFix?.ele != null ? `${Math.round(snap.lastFix.ele)}m` : '--m';
+        } else {
+          islandBar.classList.add('hidden');
+        }
+      }
       if (store.activeTab === 'map' && mapController) {
         mapController.engine.setRecordedSegments(snap.segments);
         if (snap.lastFix) {

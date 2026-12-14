@@ -4,6 +4,7 @@ import type { UnifiedMapEngine } from '../../map/mapEngine';
 import type { RegionPackManager } from '../../map/regionPackManager';
 import type { RegionPackFileEntry, RegionPackManifest } from '../../map/regionPackTypes';
 import { computeCorridorBbox, estimatePackTilesAndSize } from '../../map/terrainMath';
+import { pickLocalFile } from '../../native/androidIntentBridge';
 import { openModal, showToast } from '../feedback';
 
 export function openRegionPackManagerModal(
@@ -114,7 +115,7 @@ export function openRegionPackManagerModal(
 
     const pmInput = createEl('input', 'hidden');
     pmInput.type = 'file';
-    pmInput.accept = '.pmtiles';
+    pmInput.accept = '*/*';
     pmInput.onchange = async () => {
       const file = pmInput.files?.[0];
       if (!file) return;
@@ -142,7 +143,28 @@ export function openRegionPackManagerModal(
 
     const pmBtn = createEl('button', 'w-full py-2 rounded-xl bg-emerald-600 text-white font-bold', 'Chọn tệp .pmtiles từ máy');
     pmBtn.type = 'button';
-    pmBtn.onclick = () => pmInput.click();
+    pmBtn.onclick = async () => {
+      try {
+        const file = await pickLocalFile(['.pmtiles']);
+        if (!file) return;
+        const installed = await packManager.installLocalPmtilesFile({
+          file,
+          name: nameIn.value.trim() || file.name,
+          kind: kindSel.value as RegionPackFileEntry['kind'],
+          coverageBbox: requiredCoverageBbox ?? undefined,
+          source: srcIn.value.trim() || 'Tệp PMTiles cục bộ',
+          license: srcIn.value.trim() || 'Người dùng tự cung cấp',
+          attribution: srcIn.value.trim() || 'Local PMTiles',
+          demEncoding: demEncodingSel.value as 'terrarium' | 'mapbox'
+        });
+        await mapEngine.refreshPacksAndLayers();
+        onChanged();
+        showToast(`Đã cài Region Pack "${installed.manifest.name}" (${(installed.bytesOnDisk / 1024).toFixed(1)} KB).`, 'success');
+        await renderModalBody(body);
+      } catch (err) {
+        showToast((err as Error).message || 'Không thể cài đặt tệp PMTiles.', 'error');
+      }
+    };
     kindSel.onchange = () => { demEncodingSel.hidden = kindSel.value !== 'dem'; };
     demEncodingSel.hidden = kindSel.value !== 'dem';
     impBox.append(nameIn, kindSel, demEncodingSel, srcIn, coverageHint, pmInput, pmBtn);

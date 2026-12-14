@@ -20,6 +20,7 @@ export interface TrackerDetailedStats {
   avgSpeedKmh: number;
   maxSpeedKmh: number;
   avgPaceMinKm: number | null;
+  gradeAdjustedPaceMinKm: number | null;
   totalAscentM: number | null;
   totalDescentM: number | null;
   vamMetersPerHour: number | null;
@@ -157,6 +158,9 @@ export function computeTrackerDetailedStats(input: {
   const avgPaceMinKm = avgSpeedKmh > 0.3 ? 60 / avgSpeedKmh : null;
   const vamMetersPerHour = hasEle && movingHours > 0.01 ? Math.round(ascent / movingHours) : null;
   const avgGradePct = hasEle && distanceMeters > 20 ? Number((((ascent + descent) / distanceMeters) * 100).toFixed(1)) : null;
+  const netGradePct = hasEle && distanceMeters > 20 ? ((ascent - descent * 0.4) / distanceMeters) * 100 : 0;
+  const gapFactor = Math.max(0.78, Math.min(2.6, 1 + Math.max(-10, Math.min(40, netGradePct)) * 0.035));
+  const gradeAdjustedPaceMinKm = avgPaceMinKm && hasEle ? Number((avgPaceMinKm / gapFactor).toFixed(2)) : avgPaceMinKm ? Number(avgPaceMinKm.toFixed(2)) : null;
 
   return {
     totalDistanceM: distanceMeters,
@@ -167,6 +171,7 @@ export function computeTrackerDetailedStats(input: {
     avgSpeedKmh: Number(avgSpeedKmh.toFixed(1)),
     maxSpeedKmh: Number(maxSpeedKmh.toFixed(1)),
     avgPaceMinKm: avgPaceMinKm ? Number(avgPaceMinKm.toFixed(2)) : null,
+    gradeAdjustedPaceMinKm,
     totalAscentM: hasEle ? Math.round(ascent) : null,
     totalDescentM: hasEle ? Math.round(descent) : null,
     vamMetersPerHour,

@@ -19,6 +19,7 @@ export interface ActiveTrackerSession {
   restTimeMs: number;
   restCount: number;
   checkpoints: TrackCheckpoint[];
+  isSimulated?: boolean;
 }
 
 export interface TrackerUiSnapshot {
@@ -49,6 +50,15 @@ export class TrackerController {
   private lastFix: TrackerUiSnapshot['lastFix'] = null;
   private lastRouteProgress: RouteProgressSnapshot | null = null;
   private lastOffRoute: OffRouteEvaluation | null = null;
+  private lastNativeMetricsPushMs = 0;
+
+  // Virtual Trek Simulator (Home Testing)
+  private virtualTimer: ReturnType<typeof setInterval> | null = null;
+  private virtualPoints: GeoPoint[] = [];
+  private virtualIdx = 0;
+  private virtualSimTimeMs = 0;
+  virtualSpeedMultiplier = 5;
+  virtualOffRouteEnabled = false;
 
   session: ActiveTrackerSession = this.emptySession();
 
@@ -79,6 +89,23 @@ export class TrackerController {
 
   private emit(): void {
     const snap = this.getSnapshot();
+    if (isAndroidNative() && snap.session.isRecording && !snap.session.isSimulated) {
+      const now = Date.now();
+      if (now - this.lastNativeMetricsPushMs >= 4000) {
+        this.lastNativeMetricsPushMs = now;
+        const mins = Math.floor(snap.stats.movingTimeMs / 60000);
+        const secs = Math.floor((snap.stats.movingTimeMs % 60000) / 1000);
+        const durText = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        const pace = snap.stats.avgPaceMinKm ? `${snap.stats.avgPaceMinKm.toFixed(1)}p/km` : '--/km';
+        void NativeTracking.updateLiveMetrics({
+          distanceText: `${(snap.stats.totalDistanceM / 1000).toFixed(2)} km`,
+          durationText: durText,
+          elevationText: snap.lastFix?.ele != null ? `${Math.round(snap.lastFix.ele)}m` : '--m',
+          paceText: pace,
+          isSimulated: false
+        }).catch(() => {});
+      }
+    }
     for (const fn of this.listeners) fn(snap);
   }
 
@@ -457,6 +484,170 @@ export class TrackerController {
         () => {},
         opts
       );
+    }
+  }
+
+
+  /**
+   * Starts a virtual simulated trek at home using an existing trail's points.
+   * Feeds realistic GPS fixes into Kalman, Map, Splits, GAP, and Off-Route detector
+   * without touching real Native SQLite GPS storage.
+   */
+  async startVirtualTrek(points: GeoPoint[], speedMultiplier = 5): Promise<void> {
+    if (points.length < 2) throw new Error('Tuyến đường cần ít nhất 2 điểm để chạy giả lập.');
+    if (this.session.isRecording && !this.session.isSimulated) {
+      throw new Error('Đang có phiên ghi GPS thật. Hãy kết thúc phiên thật trước khi chạy giả lập.');
+    }
+    this.stopVirtualTimerOnly();
+    this.virtualPoints = points;
+    this.virtualIdx = 0;
+    this.virtualSpeedMultiplier = Math.max(1, Math.min(30, speedMultiplier));
+    this.virtualOffRouteEnabled = false;
+    this.virtualSimTimeMs = Date.now();
+
+    const sid = `sim-${Date.now()}`;
+    this.kalman = new UnifiedKalmanTracker();
+    this.offRouteDetector = new OffRouteDetector();
+    this.lastRouteProgress = null;
+    this.lastOffRoute = null;
+    this.session = {
+      sessionId: sid,
+      isRecording: true,
+      isPaused: false,
+      autoPaused: false,
+      mode: 'HIGH_ACCURACY',
+      startTimeMs: Date.now(),
+      lastAccountingAtMs: Date.now(),
+      lastSyncedNativeTs: 0,
+      restTimeMs: 0,
+      restCount: 0,
+      checkpoints: [],
+      isSimulated: true
+    };
+
+    const feedStep = () => {
+      if (!this.session.isRecording || !this.session.isSimulated || this.session.isPaused) return;
+      if (this.virtualIdx >= this.virtualPoints.length) {
+        this.virtualIdx = 0; // loop smoothly for continuous testing
+      }
+      const pt = this.virtualPoints[this.virtualIdx]!;
+      const prev = this.virtualIdx > 0 ? this.virtualPoints[this.virtualIdx - 1]! : pt;
+      this.virtualIdx++;
+
+      // Advance simulated clock realistically (~1.1 m/s hiking speed)
+      const dLat = (pt.lat - prev.lat) * 111320;
+      const dLon = (pt.lon - prev.lon) * 111320 * Math.cos((pt.lat * Math.PI) / 180);
+      const stepMeters = Math.hypot(dLat, dLon);
+      const stepMs = Math.max(1200, Math.round((stepMeters / 1.15) * 1000));
+      this.virtualSimTimeMs += stepMs;
+
+      const latOffset = this.virtualOffRouteEnabled ? 0.00085 : 0; // ~95m off-route deviation
+      const speedMs = stepMeters > 0.2 ? Math.min(3.5, stepMeters / (stepMs / 1000)) : 1.1;
+
+      void this.processRawSample(
+        {
+          sessionId: this.session.sessionId,
+          segmentId: 1,
+          lat: pt.lat + latOffset,
+          lon: pt.lon + latOffset,
+          altitude: pt.ele ?? 120,
+          accuracy: 4.5,
+          verticalAccuracy: 6,
+          speed: speedMs,
+          bearing: 45,
+          timestampMs: this.virtualSimTimeMs,
+          provider: 'virtual-simulator',
+          syncedToJs: true
+        },
+        false
+      );
+    };
+
+    feedStep();
+    const intervalMs = Math.max(150, Math.round(1000 / this.virtualSpeedMultiplier));
+    this.virtualTimer = setInterval(feedStep, intervalMs);
+    this.emit();
+  }
+
+  setVirtualSpeed(speedMultiplier: number): void {
+    this.virtualSpeedMultiplier = Math.max(1, Math.min(30, speedMultiplier));
+    if (this.session.isSimulated && this.virtualTimer) {
+      clearInterval(this.virtualTimer);
+      const intervalMs = Math.max(150, Math.round(1000 / this.virtualSpeedMultiplier));
+      this.virtualTimer = setInterval(() => {
+        if (!this.session.isRecording || !this.session.isSimulated || this.session.isPaused) return;
+        if (this.virtualIdx >= this.virtualPoints.length) this.virtualIdx = 0;
+        const pt = this.virtualPoints[this.virtualIdx++]!;
+        this.virtualSimTimeMs += 3000;
+        const latOffset = this.virtualOffRouteEnabled ? 0.00085 : 0;
+        void this.processRawSample(
+          {
+            sessionId: this.session.sessionId,
+            segmentId: 1,
+            lat: pt.lat + latOffset,
+            lon: pt.lon + latOffset,
+            altitude: pt.ele ?? 120,
+            accuracy: 4.5,
+            verticalAccuracy: 6,
+            speed: 1.25,
+            bearing: 45,
+            timestampMs: this.virtualSimTimeMs,
+            provider: 'virtual-simulator',
+            syncedToJs: true
+          },
+          false
+        );
+      }, intervalMs);
+    }
+    this.emit();
+  }
+
+  toggleVirtualOffRoute(enabled: boolean): void {
+    this.virtualOffRouteEnabled = enabled;
+    this.emit();
+  }
+
+  async stopVirtualTrek(saveToHistory = false): Promise<CompletedTrack | null> {
+    this.stopVirtualTimerOnly();
+    if (!this.session.isSimulated) return null;
+    let saved: CompletedTrack | null = null;
+    if (saveToHistory) {
+      const snap = this.getSnapshot();
+      const trail = this.store.getActiveTrail();
+      saved = {
+        id: `sim-rep-${Date.now()}`,
+        tripId: null,
+        trailId: trail?.id ?? null,
+        tripName: `[GIẢ LẬP] ${trail?.name ?? 'Tuyến thử nghiệm'}`,
+        location: 'Virtual Simulator',
+        finishedAt: new Date().toISOString(),
+        movingTimeMs: snap.stats.movingTimeMs,
+        restTimeMs: snap.stats.restTimeMs,
+        gpsGapTimeMs: 0,
+        totalElapsedMs: snap.stats.elapsedTimeMs,
+        restCount: 0,
+        distanceMeters: snap.stats.totalDistanceM,
+        maxEle: snap.stats.maxEleM,
+        eleGain: snap.stats.totalAscentM,
+        segments: structuredClone(this.kalman.segments),
+        checkpoints: structuredClone(this.session.checkpoints)
+      };
+      await this.store.db.completeTrackAtomically(saved);
+      await this.store.reloadAll();
+    }
+    this.session = this.emptySession();
+    this.kalman = new UnifiedKalmanTracker();
+    this.lastFix = null;
+    this.lastRouteProgress = null;
+    this.lastOffRoute = null;
+    this.emit();
+    return saved;
+  }
+
+  private stopVirtualTimerOnly(): void {
+    if (this.virtualTimer) {
+      clearInterval(this.virtualTimer);
+      this.virtualTimer = null;
     }
   }
 

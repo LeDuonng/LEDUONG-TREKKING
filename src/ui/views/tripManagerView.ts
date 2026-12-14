@@ -145,6 +145,123 @@ function openCreateOrEditTripModal(store: AppStore, existing?: Trip): void {
   });
 }
 
+
+const SUGGESTED_GEAR_STORAGE_KEY = 'ldt_suggested_gear_v1';
+
+const SUGGESTED_ESSENTIAL_GEAR: Array<{ group: string; items: string[] }> = [
+  {
+    group: 'Nước uống & Dinh dưỡng',
+    items: [
+      'Nước lọc (tối thiểu 1.5L – 2.5L cho cung 1 ngày)',
+      'Nước điện giải / Viên sủi bù khoáng (Oresol)',
+      'Thanh năng lượng, gel, kẹo gừng hoặc trái cây khô',
+      'Bữa ăn gọn nhẹ (cơm nắm, bánh mì, xúc xích)'
+    ]
+  },
+  {
+    group: 'Trang phục & Bảo vệ',
+    items: [
+      'Giày trekking bám tốt (đế gai, đã đi quen chân)',
+      'Áo mưa bộ gọn nhẹ hoặc áo khoác chống nước',
+      'Áo giữ nhiệt / Áo gió nhẹ khi lên đỉnh hoặc nghỉ',
+      'Găng tay bám đá, mũ rộng vành & kính râm',
+      'Vớ (tất) trekking dự phòng 1 đôi'
+    ]
+  },
+  {
+    group: 'Chiếu sáng & An toàn',
+    items: [
+      'Đèn pin đội đầu (Headlamp) + pin dự phòng',
+      'Còi cứu hộ 3 tiếng & Chăn giữ nhiệt khẩn cấp',
+      'Bật lửa chống gió & Dao gấp đa năng nhỏ',
+      'Bọc balo chống mưa & Túi zip chống nước cho điện thoại'
+    ]
+  },
+  {
+    group: 'Y tế cá nhân & Thiết bị',
+    items: [
+      'Băng cá nhân, băng thun, gạc vô trùng & cồn sát khuẩn',
+      'Thuốc giảm đau, chống dị ứng, dầu gió, xịt chống vắt/muỗi',
+      'Sạc dự phòng 10.000mAh+ & cáp sạc ngắn',
+      'CCCD / Giấy tờ tùy thân & một ít tiền mặt'
+    ]
+  }
+];
+
+function renderSuggestedGearSection(container: HTMLElement): void {
+  let checkedSet = new Set<string>();
+  try {
+    const raw = localStorage.getItem(SUGGESTED_GEAR_STORAGE_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) checkedSet = new Set(arr.map(String));
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  const saveChecked = () => {
+    try {
+      localStorage.setItem(SUGGESTED_GEAR_STORAGE_KEY, JSON.stringify([...checkedSet]));
+    } catch {
+      // ignore
+    }
+  };
+
+  const card = createEl(
+    'section',
+    'surface-card mt-4 rounded-2xl bg-white dark:bg-[#111A17] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3'
+  );
+  const head = createEl('div', 'flex flex-wrap items-center justify-between gap-2');
+  const titleWrap = createEl('div');
+  titleWrap.appendChild(createEl('h3', 'font-bold text-base', 'Món đồ cần thiết gợi ý có thể đem theo'));
+  titleWrap.appendChild(
+    createEl(
+      'p',
+      'text-xs muted-text text-slate-500 dark:text-slate-400 mt-0.5',
+      'Danh sách gợi ý tham khảo độc lập, không ảnh hưởng đến cân nặng balo hay các tính năng khác.'
+    )
+  );
+  head.appendChild(titleWrap);
+
+  const resetBtn = createEl('button', 'px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold', 'Bỏ chọn tất cả');
+  resetBtn.type = 'button';
+  head.appendChild(resetBtn);
+  card.appendChild(head);
+
+  const grid = createEl('div', 'grid grid-cols-1 md:grid-cols-2 gap-3');
+  const checkboxes: HTMLInputElement[] = [];
+
+  for (const grp of SUGGESTED_ESSENTIAL_GEAR) {
+    const box = createEl('div', 'rounded-xl bg-slate-50 dark:bg-slate-800/50 p-3.5 space-y-2');
+    box.appendChild(createEl('h4', 'text-xs font-bold text-[#0B3B2E] dark:text-emerald-400', grp.group));
+    for (const item of grp.items) {
+      const row = createEl('label', 'flex items-start gap-2 text-xs leading-snug cursor-pointer select-none');
+      const cb = createEl('input', 'mt-0.5 h-4 w-4 accent-[#0B3B2E] dark:accent-emerald-500 shrink-0');
+      cb.type = 'checkbox';
+      cb.checked = checkedSet.has(item);
+      cb.onchange = () => {
+        if (cb.checked) checkedSet.add(item);
+        else checkedSet.delete(item);
+        saveChecked();
+      };
+      checkboxes.push(cb);
+      row.append(cb, createEl('span', '', item));
+      box.appendChild(row);
+    }
+    grid.appendChild(box);
+  }
+
+  resetBtn.onclick = () => {
+    checkedSet.clear();
+    saveChecked();
+    for (const cb of checkboxes) cb.checked = false;
+  };
+
+  card.appendChild(grid);
+  container.appendChild(card);
+}
+
 export function renderTripManagerView(container: HTMLElement, store: AppStore): void {
   container.innerHTML = '';
 
@@ -181,7 +298,8 @@ export function renderTripManagerView(container: HTMLElement, store: AppStore): 
   container.appendChild(tripBar);
 
   if (!activeTrip) {
-    container.appendChild(createEl('p', 'text-xs muted-text text-slate-500 py-6', 'Chưa có chuyến đi nào. Nhấn "Tạo chuyến đi mới" để bắt đầu.'));
+    container.appendChild(createEl('p', 'text-xs muted-text text-slate-500 py-4', 'Chưa có chuyến đi nào. Nhấn "Tạo chuyến đi mới" để bắt đầu.'));
+    renderSuggestedGearSection(container);
     return;
   }
 
@@ -563,4 +681,5 @@ export function renderTripManagerView(container: HTMLElement, store: AppStore): 
 
   grid.append(chkCard, rightCard);
   container.appendChild(grid);
+  renderSuggestedGearSection(container);
 }

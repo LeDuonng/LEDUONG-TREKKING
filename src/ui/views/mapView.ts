@@ -4,6 +4,7 @@ import { parseGeoJsonText } from '../../geo/parsers';
 import { UnifiedMapEngine, type FlythroughHudState, type TerrainInspectReport } from '../../map/mapEngine';
 import { RegionPackManager } from '../../map/regionPackManager';
 import type { CameraFollowMode, FlythroughCameraMode, QualityMode } from '../../map/regionPackTypes';
+import { pickLocalFile } from '../../native/androidIntentBridge';
 import { openModal, showToast } from '../feedback';
 import { createIconSvg } from '../icons';
 import { openRegionPackManagerModal } from './regionPackModal';
@@ -440,7 +441,7 @@ export class MapWorkspaceController {
 
       const customIn = createEl('input', 'hidden');
       customIn.type = 'file';
-      customIn.accept = '.geojson,.json';
+      customIn.accept = '*/*';
       customIn.onchange = async () => {
         const f = customIn.files?.[0];
         if (!f) return;
@@ -465,7 +466,26 @@ export class MapWorkspaceController {
       };
       const addCustomBtn = createEl('button', 'px-2.5 py-1 rounded-lg bg-teal-600 text-white text-[11px] font-bold', '+ Custom GeoJSON');
       addCustomBtn.type = 'button';
-      addCustomBtn.onclick = () => customIn.click();
+      addCustomBtn.onclick = async () => {
+        try {
+          const f = await pickLocalFile(['.geojson', '.json']);
+          if (!f) return;
+          const text = await f.text();
+          parseGeoJsonText(text, f.name);
+          const parsedJson = JSON.parse(text) as unknown;
+          await this.store.db.saveCustomLayer({
+            id: `custom-${Date.now()}`,
+            name: f.name,
+            geojson: parsedJson,
+            color: '#14b8a6',
+            createdAt: new Date().toISOString()
+          });
+          this.engine.setCustomLayers(await this.store.db.getAllCustomLayers());
+          showToast(`Đã thêm Custom Layer "${f.name}".`, 'success');
+        } catch (err) {
+          showToast((err as Error).message || 'Custom GeoJSON không hợp lệ.', 'error');
+        }
+      };
       lHead.append(customIn, addCustomBtn);
       lCard.appendChild(lHead);
 

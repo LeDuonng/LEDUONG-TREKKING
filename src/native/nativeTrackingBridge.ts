@@ -17,6 +17,19 @@ interface NativeTrackingPluginApi {
   resumeSession(): Promise<{ resumed: boolean }>;
   setTrackingMode(options: { mode: 'HIGH_ACCURACY' | 'BALANCED' | 'BATTERY_SAVER' }): Promise<{ mode: string; updated: boolean }>;
   stopSession(): Promise<{ stopped: boolean }>;
+  updateLiveMetrics(options: {
+    distanceText: string;
+    durationText: string;
+    elevationText: string;
+    paceText: string;
+    isSimulated?: boolean;
+  }): Promise<{ updated: boolean }>;
+  testHyperIsland(): Promise<{
+    sent: boolean;
+    protocol: number;
+    focusPermission: boolean;
+    hyperOsVersion: string;
+  }>;
   getUnsyncedSamples(options: { sessionId: string; afterTimestampMs: number; limit?: number }): Promise<{ samples: RawGpsSampleRecord[]; count: number }>;
   markSamplesSynced(options: { sessionId: string; upToTimestampMs: number }): Promise<{ updated: number }>;
   getServiceState(): Promise<{ activeSession: NativeSessionState | null; serviceRunning: boolean }>;

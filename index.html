@@ -3,46 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#07130f" />
+    <meta name="theme-color" content="#0B3B2E" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="▲ LE DUONG TREKKING – nền tảng lập kế hoạch, dẫn đường và ghi lại hành trình trekking." />
+    <meta name="description" content="LE DUONG TREKKING – Nền tảng lập kế hoạch, bản đồ 2D/3D offline và ghi hành trình trekking." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/icon-180.png" />
-    <title>▲ LE DUONG TREKKING</title>
+    <title>LE DUONG TREKKING</title>
+    <script type="module" src="/src/main.ts"></script>
   </head>
-  <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+  <body class="bg-[#F4F6F4] text-slate-900 dark:bg-[#090F0D] dark:text-slate-100">
     <div id="app-shell" class="min-h-screen">
-      <header id="app-header" class="app-header sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95">
+      <!-- HyperOS / In-App Dynamic Trekking Island Pill -->
+      <div id="hyper-island-bar" class="hyper-island-bar hidden" role="status" aria-live="polite">
+        <button id="hyper-island-pill" class="hyper-island-pill" type="button" title="Mở trình ghi hành trình">
+          <span class="island-dot"></span>
+          <span id="island-mode-tag" class="island-tag">GPS</span>
+          <span id="island-dist" class="tabular-nums font-bold">0.00 km</span>
+          <span class="island-sep">·</span>
+          <span id="island-time" class="tabular-nums">00:00</span>
+          <span class="island-sep hidden sm:inline">·</span>
+          <span id="island-ele" class="tabular-nums hidden sm:inline">--m</span>
+        </button>
+      </div>
+
+      <header id="app-header" class="app-header sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#090F0D]/95">
         <div class="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-3 sm:px-5">
           <div class="flex min-w-0 items-center gap-2.5">
-            <div class="brand-mark">▲</div>
+            <img src="./icons/icon-192.png" alt="LE DUONG TREKKING" class="h-8 w-8 shrink-0 rounded-xl object-cover shadow-sm" />
             <div class="min-w-0">
-              <div class="truncate text-sm font-black tracking-wide">LE DUONG TREKKING</div>
-              <div class="hidden text-[10px] font-semibold uppercase tracking-[.18em] text-slate-500 sm:block">Explore · Navigate · Remember</div>
+              <div class="truncate text-sm font-black tracking-tight">LE DUONG TREKKING</div>
+              <div class="hidden text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:block">Bản đồ 2D/3D · Ghi GPS · An toàn thực địa</div>
             </div>
           </div>
           <div class="flex items-center gap-2">
             <span id="net-badge" class="network-badge">Đang kiểm tra…</span>
-            <span class="hidden rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 sm:inline-flex">V3.1.1</span>
           </div>
         </div>
       </header>
 
       <div class="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-[1600px]">
-        <aside id="desktop-nav" class="desktop-sidebar sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-slate-200 bg-white/80 p-3 dark:border-slate-800 dark:bg-slate-950/80 lg:flex" aria-label="Điều hướng chính"></aside>
+        <aside id="desktop-nav" class="desktop-sidebar sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-slate-200/80 bg-white/80 p-3 dark:border-slate-800/80 dark:bg-[#090F0D]/80 lg:flex" aria-label="Điều hướng chính"></aside>
         <main id="main-view" class="min-w-0 flex-1 px-3 pb-24 pt-4 sm:px-5 lg:px-7 lg:pb-8" tabindex="-1"></main>
       </div>
 
-      <nav id="mobile-nav" class="mobile-nav fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around gap-1 border-t border-slate-200 bg-white/95 px-2 pt-2 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95 lg:hidden" aria-label="Điều hướng di động"></nav>
+      <nav id="mobile-nav" class="mobile-nav fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around gap-1 border-t border-slate-200/80 bg-white/95 px-2 pt-1.5 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#090F0D]/95 lg:hidden" aria-label="Điều hướng di động"></nav>
 
       <div id="mobile-more-sheet" class="more-sheet-backdrop hidden" aria-hidden="true">
         <section class="more-sheet" role="dialog" aria-modal="true" aria-label="Thêm chức năng">
           <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700"></div>
-          <div class="mb-3 flex items-center justify-between"><h2 class="font-extrabold">Các chức năng khác</h2><button id="close-more-sheet" class="icon-button" type="button" aria-label="Đóng">✕</button></div>
+          <div class="mb-3 flex items-center justify-between"><h2 class="font-extrabold">Công cụ & Hệ thống</h2><button id="close-more-sheet" class="icon-button" type="button" aria-label="Đóng">✕</button></div>
           <div id="more-sheet-items" class="grid grid-cols-2 gap-2"></div>
         </section>
       </div>
@@ -56,6 +69,5 @@
         </section>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

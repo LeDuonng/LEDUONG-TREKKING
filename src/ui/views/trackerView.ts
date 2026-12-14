@@ -1,6 +1,6 @@
 import type { AppStore } from '../../core/appStore';
 import { createEl, formatDurationMs } from '../../core/sanitize';
-import { buildGpxXml } from '../../geo/parsers';
+import { buildGpxXml, parseGpxText } from '../../geo/parsers';
 import { isAndroidNative, NativeTracking } from '../../native/nativeTrackingBridge';
 import { buildRetraceBacktrack, buildWaypointBearingGuidance } from '../../tracker/navigationEngine';
 import type { GpsMode, TrackerController, TrackerUiSnapshot } from '../../tracker/trackerEngine';
@@ -115,7 +115,31 @@ export class TrackerViewRenderer {
           ]
         });
       };
-      ctrlRow.append(modeSel, startBtn);
+      const simBtn = createEl('button', 'px-3.5 py-2.5 rounded-xl bg-[#D95D1E] hover:bg-[#c24f16] text-white text-xs font-extrabold', 'Chạy giả lập tại nhà');
+      simBtn.type = 'button';
+      simBtn.onclick = async () => {
+        try {
+          const activeTrail = this.store.getActiveTrail();
+          let pts = activeTrail ? activeTrail.segments.flat() : [];
+          if (pts.length < 2) {
+            const resp = await fetch('./data/baden_cot_dien.gpx');
+            if (resp.ok) {
+              const gpxText = await resp.text();
+              const parsed = parseGpxText(gpxText, 'Núi Bà Đen - Đường Cột Điện (Mẫu)');
+              pts = parsed.segments.flat();
+            }
+          }
+          if (pts.length < 2) {
+            showToast('Cần ít nhất 1 tuyến GPX để chạy giả lập. Hãy nhập GPX ở Cung đường.', 'warning');
+            return;
+          }
+          await this.tracker.startVirtualTrek(pts, 5);
+          showToast('Đang chạy giả lập hành trình tại nhà (tốc độ 5x). Mở Bản đồ 2D/3D để xem GPS di chuyển!', 'success');
+        } catch (err) {
+          showToast((err as Error).message || 'Không thể khởi động giả lập.', 'error');
+        }
+      };
+      ctrlRow.append(modeSel, startBtn, simBtn);
     } else {
       const pauseBtn = createEl(
         'button',
@@ -164,7 +188,33 @@ export class TrackerViewRenderer {
         showToast(`Đã đánh dấu "${cp.label}".`, 'success');
       };
 
-      ctrlRow.append(pauseBtn, stopBtn, wpBtn);
+      if (session.isSimulated) {
+        for (const spd of [1, 5, 20]) {
+          const spBtn = createEl(
+            'button',
+            `px-2.5 py-2 rounded-xl text-xs font-bold ${this.tracker.virtualSpeedMultiplier === spd ? 'bg-[#D95D1E] text-white' : 'bg-white/15 text-white'}`,
+            `${spd}x`
+          );
+          spBtn.type = 'button';
+          spBtn.onclick = () => this.tracker.setVirtualSpeed(spd);
+          ctrlRow.appendChild(spBtn);
+        }
+        const offBtn = createEl(
+          'button',
+          `px-3 py-2 rounded-xl text-xs font-bold ${this.tracker.virtualOffRouteEnabled ? 'bg-red-600 text-white' : 'bg-white/15 text-white'}`,
+          this.tracker.virtualOffRouteEnabled ? 'Đang lệch tuyến' : 'Thử lệch tuyến'
+        );
+        offBtn.type = 'button';
+        offBtn.onclick = () => this.tracker.toggleVirtualOffRoute(!this.tracker.virtualOffRouteEnabled);
+
+        const discardSimBtn = createEl('button', 'px-3 py-2 rounded-xl bg-slate-700 text-white text-xs font-bold', 'Dừng giả lập');
+        discardSimBtn.type = 'button';
+        discardSimBtn.onclick = () => void this.tracker.stopVirtualTrek(false);
+
+        ctrlRow.append(pauseBtn, wpBtn, offBtn, discardSimBtn);
+      } else {
+        ctrlRow.append(pauseBtn, stopBtn, wpBtn);
+      }
     }
 
     const apLabel = createEl('label', 'flex items-center gap-1.5 text-xs ml-auto cursor-pointer');
@@ -226,7 +276,7 @@ export class TrackerViewRenderer {
     const cards: Array<[string, string, string]> = [
       ['Quãng đường', `${(stats.totalDistanceM / 1000).toFixed(2)} km`, `${snap.segments.length} đoạn`],
       ['Tốc độ hiện tại / TB', `${snap.currentSpeedKmh.toFixed(1)} / ${stats.avgSpeedKmh.toFixed(1)} km/h`, `Max ${stats.maxSpeedKmh.toFixed(1)} km/h`],
-      ['Pace TB / VAM', stats.avgPaceMinKm ? `${stats.avgPaceMinKm} p/km` : '--', stats.vamMetersPerHour != null ? `VAM ${stats.vamMetersPerHour} m/h` : 'VAM --'],
+      ['Pace TB / GAP (Strava)', stats.avgPaceMinKm ? `${stats.avgPaceMinKm} / ${stats.gradeAdjustedPaceMinKm ?? stats.avgPaceMinKm} p/km` : '--', stats.vamMetersPerHour != null ? `VAM ${stats.vamMetersPerHour} m/h` : 'VAM --'],
       ['Leo lên / Xuống', stats.totalAscentM != null ? `+${stats.totalAscentM}m / -${stats.totalDescentM ?? 0}m` : '--', stats.elevationSourceLabel],
       ['Độ cao Min / Max', stats.minEleM != null ? `${stats.minEleM}m / ${stats.maxEleM}m` : '--', `Độ dốc TB ${stats.avgGradePct ?? '--'}% (Max ${stats.maxGradePct ?? '--'}%)`],
       ['Tiến độ tuyến GPX', routeProgress ? `${routeProgress.progressPct}%` : 'Chưa nạp GPX', routeProgress ? `Còn ${(routeProgress.distanceRemainingM / 1000).toFixed(2)} km` : '--'],

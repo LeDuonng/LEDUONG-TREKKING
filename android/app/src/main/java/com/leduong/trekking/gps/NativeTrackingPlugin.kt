@@ -395,6 +395,114 @@ class NativeTrackingPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun updateLiveMetrics(call: PluginCall) {
+        if (!TrackingForegroundService.serviceRunning) {
+            call.resolve(JSObject().put("updated", false))
+            return
+        }
+        val intent = Intent(context, TrackingForegroundService::class.java).apply {
+            action = TrackingForegroundService.ACTION_UPDATE_METRICS
+            putExtra(TrackingForegroundService.EXTRA_DISTANCE_TEXT, call.getString("distanceText") ?: "0.00 km")
+            putExtra(TrackingForegroundService.EXTRA_DURATION_TEXT, call.getString("durationText") ?: "00:00")
+            putExtra(TrackingForegroundService.EXTRA_ELEVATION_TEXT, call.getString("elevationText") ?: "--m")
+            putExtra(TrackingForegroundService.EXTRA_PACE_TEXT, call.getString("paceText") ?: "--/km")
+            putExtra(TrackingForegroundService.EXTRA_IS_SIMULATED, call.getBoolean("isSimulated") ?: false)
+        }
+        try {
+            context.startService(intent)
+            call.resolve(JSObject().put("updated", true))
+        } catch (e: Exception) {
+            call.resolve(JSObject().put("updated", false).put("error", e.message))
+        }
+    }
+
+    @PluginMethod
+    fun testHyperIsland(call: PluginCall) {
+        val protocol = try {
+            Settings.System.getString(context.contentResolver, "notification_focus_protocol")?.toIntOrNull() ?: 0
+        } catch (_: Exception) { 0 }
+        val focusAllowed = hasXiaomiFocusPermission()
+        val hyperOsVer = readSystemProperty("ro.mi.os.version.name")
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = android.app.NotificationChannel(
+                TrackingForegroundService.CHANNEL_ID,
+                "Theo dõi GPS hành trình",
+                android.app.NotificationManager.IMPORTANCE_DEFAULT
+            )
+            nm.createNotificationChannel(ch)
+        }
+        val openAppIntent = Intent(context, com.leduong.trekking.MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val openAppPi = android.app.PendingIntent.getActivity(
+            context, 99, openAppIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = androidx.core.app.NotificationCompat.Builder(context, TrackingForegroundService.CHANNEL_ID)
+            .setContentTitle("▲ LE DUONG TREKKING (Hyper Island Test)")
+            .setContentText("3.45 km • 01:12:08 • Cao độ 685m")
+            .setSmallIcon(com.leduong.trekking.R.drawable.ic_stat_trekking)
+            .setContentIntent(openAppPi)
+            .setAutoCancel(true)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_DEFAULT)
+
+        try {
+            val imageKey = "miui.focus.pic_imageText"
+            val picInfo = org.json.JSONObject().put("type", 1).put("pic", imageKey)
+            val textInfoLeft = org.json.JSONObject()
+                .put("frontTitle", "LE DUONG TREKKING")
+                .put("title", "Thử nghiệm • 3.45 km")
+                .put("content", "01:12:08 • 685m • 6:45/km")
+                .put("useHighLight", true)
+            val imageTextInfoLeft = org.json.JSONObject()
+                .put("type", 1)
+                .put("picInfo", picInfo)
+                .put("textInfo", textInfoLeft)
+            val bigIslandArea = org.json.JSONObject()
+                .put("imageTextInfoLeft", imageTextInfoLeft)
+                .put("textInfo", org.json.JSONObject().put("title", "3.45 km").put("content", "01:12"))
+            val smallIslandArea = org.json.JSONObject()
+                .put("picInfo", picInfo)
+                .put("textInfo", org.json.JSONObject().put("title", "3.45km"))
+            val island = org.json.JSONObject()
+                .put("islandProperty", 1)
+                .put("bigIslandArea", bigIslandArea)
+                .put("smallIslandArea", smallIslandArea)
+            val paramV2 = org.json.JSONObject()
+                .put("protocol", 1)
+                .put("business", "trekking")
+                .put("updatable", true)
+                .put("enableFloat", true)
+                .put("ticker", "LE DUONG TREKKING • 3.45 km")
+                .put("islandFirstFloat", true)
+                .put("aodTitle", "Trekking 3.45 km")
+                .put("param_island", island)
+
+            val focusExtras = Bundle()
+            val pictures = Bundle()
+            pictures.putParcelable(imageKey, android.graphics.drawable.Icon.createWithResource(context, com.leduong.trekking.R.drawable.ic_stat_trekking))
+            focusExtras.putBundle("miui.focus.pics", pictures)
+            builder.addExtras(focusExtras)
+
+            val notification = builder.build()
+            notification.extras.putString("miui.focus.param", org.json.JSONObject().put("param_v2", paramV2).toString())
+            notification.extras.putBoolean("android.requestPromotedOngoing", true)
+            nm.notify(3099, notification)
+            call.resolve(
+                JSObject()
+                    .put("sent", true)
+                    .put("protocol", protocol)
+                    .put("focusPermission", focusAllowed)
+                    .put("hyperOsVersion", hyperOsVer)
+            )
+        } catch (e: Exception) {
+            call.reject("Không thể gửi thông báo thử nghiệm: ${e.message}", e)
+        }
+    }
+
+    @PluginMethod
     fun openBatteryOptimizationSettings(call: PluginCall) {
         // Open the general settings page. Do not request the policy-sensitive per-app exemption permission.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

@@ -47,9 +47,21 @@ class TrackingForegroundService : Service() {
         const val ACTION_RESUME = "com.leduong.trekking.action.RESUME"
         const val ACTION_STOP = "com.leduong.trekking.action.STOP"
         const val ACTION_SET_MODE = "com.leduong.trekking.action.SET_MODE"
+        const val ACTION_UPDATE_METRICS = "com.leduong.trekking.action.UPDATE_METRICS"
 
         const val EXTRA_SESSION_ID = "sessionId"
         const val EXTRA_MODE = "mode" // HIGH_ACCURACY | BALANCED | BATTERY_SAVER
+        const val EXTRA_DISTANCE_TEXT = "distanceText"
+        const val EXTRA_DURATION_TEXT = "durationText"
+        const val EXTRA_ELEVATION_TEXT = "elevationText"
+        const val EXTRA_PACE_TEXT = "paceText"
+        const val EXTRA_IS_SIMULATED = "isSimulated"
+
+        @Volatile var liveDistanceText: String = "0.00 km"
+        @Volatile var liveDurationText: String = "00:00"
+        @Volatile var liveElevationText: String = "--m"
+        @Volatile var livePaceText: String = "--/km"
+        @Volatile var liveIsSimulated: Boolean = false
 
         @Volatile var serviceRunning: Boolean = false
         @Volatile var foregroundReady: Boolean = false
@@ -207,6 +219,15 @@ class TrackingForegroundService : Service() {
                 if (!updated.isPaused) startLocationUpdates(requestedMode)
                 updateNotification(null, if (requestedMode == "BATTERY_SAVER") "Tự động tạm nghỉ • GPS tiết kiệm pin" else "Đang ghi GPS • $requestedMode")
                 onStateListener?.invoke(updated)
+            }
+            ACTION_UPDATE_METRICS -> {
+                liveDistanceText = intent.getStringExtra(EXTRA_DISTANCE_TEXT) ?: liveDistanceText
+                liveDurationText = intent.getStringExtra(EXTRA_DURATION_TEXT) ?: liveDurationText
+                liveElevationText = intent.getStringExtra(EXTRA_ELEVATION_TEXT) ?: liveElevationText
+                livePaceText = intent.getStringExtra(EXTRA_PACE_TEXT) ?: livePaceText
+                liveIsSimulated = intent.getBooleanExtra(EXTRA_IS_SIMULATED, false)
+                val prefix = if (liveIsSimulated) "[GIẢ LẬP] " else ""
+                updateNotification(null, "$prefix$liveDistanceText • $liveDurationText • $liveElevationText")
             }
             ACTION_STOP -> {
                 val st = sessionState ?: store.getActiveSessionState()
@@ -416,26 +437,32 @@ class TrackingForegroundService : Service() {
             if (xiaomiFocusProtocol >= 3) {
                 val imageKey = "miui.focus.pic_imageText"
                 val picInfo = JSONObject().put("type", 1).put("pic", imageKey)
-                val textInfo = JSONObject()
+                val leftTitle = if (isPaused) "Tạm dừng" else if (liveIsSimulated) "Giả lập Trek" else "Đang trekking"
+                val textInfoLeft = JSONObject()
                     .put("frontTitle", "LE DUONG TREKKING")
-                    .put("title", if (isPaused) "Đã tạm dừng" else "Đang trekking")
-                    .put("content", conciseStatus)
-                    .put("useHighLight", false)
+                    .put("title", "$leftTitle • $liveDistanceText")
+                    .put("content", "$liveDurationText • $liveElevationText • $livePaceText")
+                    .put("useHighLight", true)
                 val imageTextInfoLeft = JSONObject()
                     .put("type", 1)
                     .put("picInfo", picInfo)
-                    .put("textInfo", textInfo)
+                    .put("textInfo", textInfoLeft)
+                val rightTextInfo = JSONObject()
+                    .put("title", liveDistanceText)
+                    .put("content", liveDurationText)
                 val bigIslandArea = JSONObject()
                     .put("imageTextInfoLeft", imageTextInfoLeft)
+                    .put("textInfo", rightTextInfo)
+                val smallIslandArea = JSONObject()
                     .put("picInfo", picInfo)
-                val smallIslandArea = JSONObject().put("picInfo", picInfo)
+                    .put("textInfo", JSONObject().put("title", liveDistanceText))
                 val island = JSONObject()
                     .put("islandProperty", 1)
                     .put("bigIslandArea", bigIslandArea)
                     .put("smallIslandArea", smallIslandArea)
                 paramV2
-                    .put("islandFirstFloat", false)
-                    .put("aodTitle", if (isPaused) "Trekking tạm dừng" else "Đang trekking")
+                    .put("islandFirstFloat", true)
+                    .put("aodTitle", "$leftTitle $liveDistanceText")
                     .put("param_island", island)
 
                 val focusExtras = android.os.Bundle()
@@ -447,6 +474,8 @@ class TrackingForegroundService : Service() {
 
             val notification = builder.build()
             notification.extras.putString("miui.focus.param", JSONObject().put("param_v2", paramV2).toString())
+            // Android 16+ Live Update / Promoted Ongoing standard hint
+            notification.extras.putBoolean("android.requestPromotedOngoing", true)
             notification
         } catch (error: Exception) {
             android.util.Log.w("LDT-HyperOS", "Không thể thêm Focus/Super Island payload; dùng thông báo Android tiêu chuẩn.", error)

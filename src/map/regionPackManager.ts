@@ -12,15 +12,25 @@ import type {
  * Compute lowercase hex SHA-256 digest of bytes using Web Crypto API.
  */
 export async function computeSha256Hex(bytes: Uint8Array): Promise<string> {
-  if (typeof crypto === 'undefined' || !crypto.subtle) {
-    throw new Error('Web Crypto SHA-256 không khả dụng trong môi trường này.');
+  if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.subtle) {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', copy.buffer);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
   }
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  // Node.js 18 test fallback
+  try {
+    const modName = 'node:crypto';
+    const nodeCrypto = await import(/* @vite-ignore */ modName);
+    if (nodeCrypto?.createHash) {
+      return nodeCrypto.createHash('sha256').update(bytes).digest('hex');
+    }
+  } catch {
+    // ignore in browser
+  }
+  throw new Error('Web Crypto SHA-256 không khả dụng trong môi trường này.');
 }
 
 export interface PmtilesHeaderInfo {

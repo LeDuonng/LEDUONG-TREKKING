@@ -1,30 +1,33 @@
 package com.leduong.trekking.files
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Base64
+import androidx.activity.result.ActivityResult
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.ByteArrayOutputStream
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
 
 /**
- * Receives GPX/KML/KMZ/GeoJSON files from Android shares and file managers.
- * File I/O and Base64 conversion run off the UI thread to avoid blocking the
- * Activity when a large route/archive is opened.
+ * Receives GPX/KML/KMZ/GeoJSON/JSON/PMTiles files from Android shares, file managers,
+ * and an explicit SAF ACTION_OPEN_DOCUMENT picker (*/* MIME type so unknown extensions
+ * like .gpx/.kml/.geojson/.pmtiles are never greyed out in HyperOS / DocumentsUI).
  */
 @CapacitorPlugin(name = "NativeFileIntent")
 class NativeFileIntentPlugin : Plugin() {
     companion object {
-        private const val MAX_IMPORT_BYTES = 32 * 1024 * 1024
+        private const val MAX_IMPORT_BYTES = 64 * 1024 * 1024
         private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "LDT-File-Import").apply { isDaemon = true }
         }
@@ -76,6 +79,8 @@ class NativeFileIntentPlugin : Plugin() {
                         }
                     }
                 }
+                // Strip any path prefix that some OEM file managers include in DISPLAY_NAME
+                displayName = displayName.substringAfterLast('/').substringAfterLast(':')
                 val mime = resolver.getType(uri) ?: fallbackMime ?: "application/octet-stream"
                 resolver.openInputStream(uri)?.use { input ->
                     val output = ByteArrayOutputStream()
@@ -127,5 +132,45 @@ class NativeFileIntentPlugin : Plugin() {
             items
         }
         call.resolve(JSObject().put("files", queued))
+    }
+
+    /**
+     * Opens Android Storage Access Framework (ACTION_OPEN_DOCUMENT) with type="*/*"
+     * so files with custom trekking extensions (.gpx, .kml, .kmz, .geojson, .pmtiles)
+     * are always tappable inside Xiaomi HyperOS / DocumentsUI file pickers.
+     */
+    @PluginMethod
+    fun pickFiles(call: PluginCall) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+        }
+        startActivityForResult(call, intent, "onFilePicked")
+    }
+
+    @ActivityCallback
+    private fun onFilePicked(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        if (result.resultCode != Activity.RESULT_OK) {
+            call.resolve(JSObject().put("cancelled", true))
+            return
+        }
+        val uri = result.data?.data
+        if (uri == null) {
+            call.resolve(JSObject().put("cancelled", true))
+            return
+        }
+        ioExecutor.execute {
+            val payload = readUriToPayload(uri, null, context)
+            mainHandler.post {
+                if (payload == null) {
+                    call.reject("Không thể đọc tệp đã chọn (vượt quá 64MB hoặc không có quyền truy cập).")
+                } else {
+                    payload.put("cancelled", false)
+                    call.resolve(payload)
+                }
+            }
+        }
     }
 }
