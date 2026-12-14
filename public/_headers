@@ -1,0 +1,12 @@
+/index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+  Content-Type: application/javascript; charset=utf-8
+
+/manifest.webmanifest
+  Cache-Control: public, max-age=3600
+
+/tuyen_cot_dien.gpx
+  Cache-Control: public, max-age=86400

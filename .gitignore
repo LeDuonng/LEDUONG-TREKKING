@@ -1,27 +1,12 @@
-# Dependencies & build output
 node_modules/
 dist/
-.tmp_chrome*/
-
-# Android generated / Capacitor sync artifacts
 android/.gradle/
-android/build/
-android/app/build/
-android/app/src/main/assets/public/
-android/app/src/main/assets/capacitor.config.json
-android/app/src/main/assets/capacitor.plugins.json
-android/capacitor-cordova-android-plugins/
-android/app/capacitor.build.gradle
-android/capacitor.settings.gradle
 android/local.properties
-
-# Keystores & secrets (NEVER commit)
+android/app/build/
+android/build/
+release/
 *.jks
 *.keystore
-keystore.properties
 .env
 .env.*
-
-# OS / Editor
 .DS_Store
-Thumbs.db

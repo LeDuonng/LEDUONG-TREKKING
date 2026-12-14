@@ -96,7 +96,7 @@ export function buildV3BackupPayload(input: {
 }): V3BackupPayload {
   return {
     schema: 'le-duong-trekking-v3',
-    backupVersion: '3.0.0-m1',
+    backupVersion: '3.1.1',
     dbVersion: 1,
     exportedAt: new Date().toISOString(),
     settings: input.settings,

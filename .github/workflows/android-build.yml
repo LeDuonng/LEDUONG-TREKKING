@@ -1,0 +1,90 @@
+name: Android APK build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Set up npm 12
+        run: npm install --global npm@12
+
+      - name: Verify version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          test "$TAG_VERSION" = "$PACKAGE_VERSION" || { echo "Tag $TAG_VERSION does not match package version $PACKAGE_VERSION"; exit 1; }
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 37
+        run: sdkmanager 'platforms;android-37' 'platform-tools'
+
+      - name: Install dependencies
+        run: |
+          npm install
+          npm install-scripts approve esbuild
+          npm install-scripts approve @tailwindcss/oxide
+          npm rebuild esbuild @tailwindcss/oxide
+
+      - name: Run tests and build Web assets
+        run: |
+          npm test
+          npm run build
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Prepare named APK asset
+        run: |
+          mkdir -p release
+          VERSION="$(node -p "require('./package.json').version")"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release/LE_DUONG_TREKKING_${VERSION}-debug.apk"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LE-DUONG-TREKKING-3.1.1-debug-apk
+          path: release/LE_DUONG_TREKKING_3.1.1-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Attach debug APK to GitHub Release for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/LE_DUONG_TREKKING_3.1.1-debug.apk
+          generate_release_notes: true
+          prerelease: true
+

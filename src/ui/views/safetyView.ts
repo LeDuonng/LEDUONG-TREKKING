@@ -12,6 +12,7 @@ import {
   type SafetyTimerState
 } from '../../safety/safetyTools';
 import { isAndroidNative, NativeTracking } from '../../native/nativeTrackingBridge';
+import { NativeTorch } from '../../native/nativeTorchBridge';
 import type { TrackerController } from '../../tracker/trackerEngine';
 import { openModal, showToast } from '../feedback';
 
@@ -27,6 +28,19 @@ export class SafetyViewController {
     private readonly tracker: TrackerController
   ) {}
 
+  unmount(): void {
+    if (this.timerTick) { clearInterval(this.timerTick); this.timerTick = null; }
+    this.timerCountdownEl = null;
+    this.sosAudio.stopAll((flash) => document.body.classList.toggle('invert', flash));
+    if (this.flashlightOn) {
+      this.flashlightOn = false;
+      if (isAndroidNative()) void NativeTorch.setTorch({ enabled: false }).catch(() => undefined);
+      this.flashlightStream?.getTracks().forEach((track) => track.stop());
+      this.flashlightStream = null;
+    }
+    document.body.classList.remove('bg-white', 'invert');
+  }
+
   private async getBatteryPct(): Promise<number | null> {
     if (typeof navigator === 'undefined' || !('getBattery' in navigator)) return null;
     try {
@@ -41,6 +55,9 @@ export class SafetyViewController {
   private async toggleFlashlight(): Promise<void> {
     if (this.flashlightOn) {
       this.flashlightOn = false;
+      if (isAndroidNative()) {
+        try { await NativeTorch.setTorch({ enabled: false }); } catch (err) { console.warn('Native torch off failed:', err); }
+      }
       this.flashlightStream?.getTracks().forEach((t) => t.stop());
       this.flashlightStream = null;
       document.body.classList.remove('bg-white');
@@ -48,6 +65,12 @@ export class SafetyViewController {
       return;
     }
     try {
+      if (isAndroidNative()) {
+        await NativeTorch.setTorch({ enabled: true });
+        this.flashlightOn = true;
+        showToast('Đã bật đèn LED Flash.', 'success');
+        return;
+      }
       if (navigator.mediaDevices?.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         const track = stream.getVideoTracks()[0];
@@ -238,6 +261,13 @@ export class SafetyViewController {
     const setTimerBtn = createEl('button', 'px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold', timerState.active ? 'Đặt lại hẹn giờ' : 'Bật Safety Timer');
     setTimerBtn.type = 'button';
     setTimerBtn.onclick = async () => {
+      // Ask for notifications only after the user explicitly enables the timer.
+      try {
+        if (isAndroidNative()) await NativeTracking.requestNotificationPermission();
+        else if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+      } catch (err) {
+        console.warn('Safety Timer notification permission unavailable:', err);
+      }
       const mins = Math.max(1, Number(minsIn.value) || 60);
       const next: SafetyTimerState = {
         active: true,
@@ -260,6 +290,7 @@ export class SafetyViewController {
     };
     timerBtnRow.append(setTimerBtn, cancelTimerBtn);
     timerCard.append(createEl('div', 'font-semibold', 'Thời gian đếm ngược (phút):'), minsIn, this.timerCountdownEl, timerBtnRow);
+    timerCard.appendChild(createEl('p', 'text-[11px] leading-relaxed text-amber-700 dark:text-amber-300', 'Lưu ý: Safety Timer của WebView/PWA cần ứng dụng còn được hệ thống duy trì. Android có thể trì hoãn khi tiến trình bị dừng; đây không phải báo thức hệ thống chính xác và không thay thế việc báo giờ quay đầu cho cả nhóm. Khi hết giờ, ứng dụng sẽ cảnh báo nhưng không tự gọi hay gửi SMS.'));
 
     if (this.timerTick) clearInterval(this.timerTick);
     if (timerState.active && timerState.targetTimestampMs) {
@@ -275,7 +306,7 @@ export class SafetyViewController {
             if ('Notification' in window && Notification.permission === 'granted') {
               new Notification('▲ LE DUONG TREKKING – Safety Timer', { body: 'Đã quá giờ dự kiến hoàn thành chuyến đi!' });
             }
-            smsPrepBtn.click();
+            showToast('Safety Timer đã hết giờ. Mở Trung tâm An toàn và tự xác nhận liên hệ nếu cần.', 'warning');
           }
         } else {
           const m = Math.floor(rem / 60000);

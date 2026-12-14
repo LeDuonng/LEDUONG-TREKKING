@@ -8,10 +8,14 @@ export interface RegionPackFileEntry {
   sha256: string;
   minZoom: number;
   maxZoom: number;
-  encoding?: 'terrarium' | 'mapbox' | 'mvt' | 'png' | 'webp' | 'geojson';
+  encoding?: 'terrarium' | 'mapbox' | 'mvt' | 'png' | 'jpeg' | 'webp' | 'avif' | 'geojson';
+  /** Native source-layer IDs read from this PMTiles file metadata. */
+  vectorLayers?: string[];
 }
 
 export interface RegionPackManifest {
+  /** Native layer IDs extracted from PMTiles vector_layers metadata. */
+  vectorLayerNames?: string[];
   id: string;
   name: string;
   version: string;

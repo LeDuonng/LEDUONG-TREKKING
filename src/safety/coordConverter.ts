@@ -27,17 +27,22 @@ export function parseDmsInput(input: string): number | null {
   const min = m[2] ? Number(m[2]) : 0;
   const sec = m[3] ? Number(m[3]) : 0;
   if (!Number.isFinite(d) || !Number.isFinite(min) || !Number.isFinite(sec)) return null;
-  let dec = d + min / 60 + sec / 3600;
+  if (min < 0 || min >= 60 || sec < 0 || sec >= 60) return null;
   const hemi = (m[4] || '').toUpperCase();
-  if (hemi === 'S' || hemi === 'W' || Number(m[1]) < 0) dec = -dec;
+  const signedInput = Number(m[1]) < 0;
+  const negativeHemisphere = hemi === 'S' || hemi === 'W';
+  const positiveHemisphere = hemi === 'N' || hemi === 'E';
+  if (signedInput && positiveHemisphere) return null;
+  let dec = d + min / 60 + sec / 3600;
+  if (negativeHemisphere || (!hemi && signedInput)) dec = -dec;
   return dec;
 }
 
 const UTM_BANDS = 'CDEFGHJKLMNPQRSTUVWX';
 
 export function latLonToUtm(lat: number, lon: number): UtmCoords {
-  if (lat < -80 || lat > 84) {
-    throw new Error('UTM chỉ hỗ trợ vĩ độ từ -80° đến +84°.');
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -80 || lat > 84 || lon < -180 || lon > 180) {
+    throw new Error('Tọa độ UTM không hợp lệ. Vĩ độ phải từ -80° đến +84°, kinh độ từ -180° đến +180°.');
   }
   const a = 6378137.0;
   const f = 1 / 298.257223563;
@@ -45,7 +50,7 @@ export function latLonToUtm(lat: number, lon: number): UtmCoords {
   const ep2 = e2 / (1 - e2);
   const k0 = 0.9996;
 
-  const zone = Math.floor((lon + 180) / 6) + 1;
+  const zone = Math.min(60, Math.floor((lon + 180) / 6) + 1);
   const lon0 = ((zone - 1) * 6 - 180 + 3) * (Math.PI / 180);
   const phi = (lat * Math.PI) / 180;
   const lam = (lon * Math.PI) / 180;
@@ -93,6 +98,10 @@ export function latLonToUtm(lat: number, lon: number): UtmCoords {
 }
 
 export function utmToLatLon(zone: number, hemisphere: 'N' | 'S', easting: number, northing: number): { lat: number; lon: number } {
+  if (!Number.isInteger(zone) || zone < 1 || zone > 60 || (hemisphere !== 'N' && hemisphere !== 'S') ||
+      !Number.isFinite(easting) || !Number.isFinite(northing) || easting < 100000 || easting > 900000 || northing < 0 || northing > 10000000) {
+    throw new Error('Tham số UTM không hợp lệ.');
+  }
   const a = 6378137.0;
   const f = 1 / 298.257223563;
   const e2 = 2 * f - f * f;
@@ -145,6 +154,10 @@ const OLC_ALPHABET = '23456789CFGHJMPQRVWX';
 const OLC_PAIRS = [20, 1, 0.05, 0.0025, 0.000125];
 
 export function encodePlusCode(lat: number, lon: number, codeLength = 10): string {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    throw new Error('Tọa độ Plus Code không hợp lệ.');
+  }
+  if (codeLength !== 8 && codeLength !== 10) throw new Error('Độ dài Plus Code hỗ trợ là 8 hoặc 10 ký tự.');
   const clampedLat = Math.max(-90, Math.min(90, lat));
   let normLon = ((lon + 180) % 360 + 360) % 360 - 180;
   let latVal = clampedLat === 90 ? 180 - 1e-10 : clampedLat + 90;
@@ -165,7 +178,7 @@ export function encodePlusCode(lat: number, lon: number, codeLength = 10): strin
 
 export function decodePlusCode(plusCode: string): { lat: number; lon: number } | null {
   const clean = plusCode.trim().toUpperCase().replace('+', '');
-  if (clean.length < 8 || clean.length % 2 !== 0) return null;
+  if ((clean.length !== 8 && clean.length !== 10) || clean.length % 2 !== 0) return null;
   let lat = 0;
   let lon = 0;
   let lastRes = 20;

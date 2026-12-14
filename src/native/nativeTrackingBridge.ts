@@ -15,12 +15,37 @@ interface NativeTrackingPluginApi {
   startSession(options: { sessionId: string; mode: string }): Promise<{ sessionId: string; started: boolean }>;
   pauseSession(): Promise<{ paused: boolean }>;
   resumeSession(): Promise<{ resumed: boolean }>;
+  setTrackingMode(options: { mode: 'HIGH_ACCURACY' | 'BALANCED' | 'BATTERY_SAVER' }): Promise<{ mode: string; updated: boolean }>;
   stopSession(): Promise<{ stopped: boolean }>;
   getUnsyncedSamples(options: { sessionId: string; afterTimestampMs: number; limit?: number }): Promise<{ samples: RawGpsSampleRecord[]; count: number }>;
   markSamplesSynced(options: { sessionId: string; upToTimestampMs: number }): Promise<{ updated: number }>;
-  getServiceState(): Promise<{ activeSession: NativeSessionState | null }>;
+  getServiceState(): Promise<{ activeSession: NativeSessionState | null; serviceRunning: boolean }>;
   isIgnoringBatteryOptimizations(): Promise<{ ignoring: boolean }>;
   openBatteryOptimizationSettings(): Promise<void>;
+  getRuntimeStatus(): Promise<NativeRuntimeStatus>;
+  requestLocationPermission(): Promise<{ granted: boolean; fine: boolean }>;
+  requestNotificationPermission(): Promise<{ granted: boolean }>;
+  openAppSettings(): Promise<void>;
+  openLocationSettings(): Promise<void>;
+}
+
+export interface NativeRuntimeStatus {
+  platform: 'android';
+  sdkInt: number;
+  fineLocation: boolean;
+  coarseLocation: boolean;
+  locationGranted: boolean;
+  notificationsGranted: boolean;
+  locationEnabled: boolean;
+  batteryOptimizationIgnored: boolean;
+  activeSession: NativeSessionState | null;
+  serviceRunning: boolean;
+  isXiaomiDevice: boolean;
+  hyperOsVersion: string;
+  focusProtocol: number;
+  islandFeature: boolean;
+  focusNotificationPermission: boolean;
+  backgroundLocationPermissionRequired: false;
 }
 
 export const NativeTracking = registerPlugin<NativeTrackingPluginApi>('NativeTracking');

@@ -193,6 +193,37 @@ class GpsRawSampleStore(context: Context) :
         return out
     }
 
+    fun queryUnsyncedSamplesAfter(sessionId: String, afterTimestampMs: Long, limit: Int = 5000): List<RawGpsSample> {
+        val out = ArrayList<RawGpsSample>()
+        readableDatabase.rawQuery(
+            """
+            SELECT id, session_id, segment_id, lat, lon, altitude, accuracy, vertical_accuracy, speed, bearing, timestamp_ms, provider, synced_to_js
+            FROM $TABLE_SAMPLES
+            WHERE session_id = ? AND timestamp_ms > ? AND synced_to_js = 0
+            ORDER BY timestamp_ms ASC
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(sessionId, afterTimestampMs.toString(), limit.coerceIn(1, 5000).toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    RawGpsSample(
+                        id = c.getLong(0), sessionId = c.getString(1), segmentId = c.getInt(2),
+                        lat = c.getDouble(3), lon = c.getDouble(4),
+                        altitude = if (c.isNull(5)) null else c.getDouble(5),
+                        accuracy = if (c.isNull(6)) null else c.getFloat(6),
+                        verticalAccuracy = if (c.isNull(7)) null else c.getFloat(7),
+                        speed = if (c.isNull(8)) null else c.getFloat(8),
+                        bearing = if (c.isNull(9)) null else c.getFloat(9),
+                        timestampMs = c.getLong(10), provider = c.getString(11),
+                        syncedToJs = c.getInt(12) == 1
+                    )
+                )
+            }
+        }
+        return out
+    }
+
     fun markSyncedUpTo(sessionId: String, upToTimestampMs: Long): Int {
         val cv = ContentValues().apply { put("synced_to_js", 1) }
         return writableDatabase.update(

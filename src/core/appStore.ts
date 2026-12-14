@@ -11,11 +11,13 @@ import type {
   Trail,
   Trip
 } from '../core/types';
-import { installDataPackFromUrl } from '../data/packLoader';
 import { parseRouteFile } from '../geo/parsers';
 import { buildV3BackupPayload, parseBackupJson } from '../storage/backupV263';
 import { DatabaseService, DEFAULT_SETTINGS, type StorageStats } from '../storage/database';
 import { migrateLegacyV263IndexedDbIfPresent } from '../storage/v263IdbMigrator';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const NativeSystemBars = registerPlugin<{ setAppearance(options: { darkContent: boolean }): Promise<{ applied: boolean }> }>('NativeSystemBars');
 
 export type AppTab = 'dashboard' | 'map' | 'tracker' | 'trails' | 'trips' | 'journal' | 'safety' | 'tools' | 'data' | 'settings';
 
@@ -46,18 +48,6 @@ export class AppStore {
     await this.db.init();
     this.legacyMigrated = await migrateLegacyV263IndexedDbIfPresent(this.db);
     await this.reloadAll();
-
-    // First-run seeding from external pack (NOT hardcoded inside UI)
-    const seededFlag = await this.db.getSettingFlag('initialPackPromptedV1');
-    if (!seededFlag && this.mountains.length === 0 && this.trails.length === 0) {
-      try {
-        await installDataPackFromUrl(this.db, './data/baden_pack.json');
-      } catch (err) {
-        console.warn('Starter data pack load skipped:', err);
-      }
-      await this.db.setSettingFlag('initialPackPromptedV1', true);
-      await this.reloadAll();
-    }
 
     this.applyTheme(this.settings.theme);
     this.notify();
@@ -92,6 +82,10 @@ export class AppStore {
     if (theme === 'dark') root.classList.add('dark');
     else if (theme === 'outdoor') root.classList.add('theme-outdoor');
     else if (theme === 'oled') root.classList.add('dark', 'theme-oled');
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+      const darkContent = theme === 'light' || theme === 'outdoor';
+      void NativeSystemBars.setAppearance({ darkContent }).catch((err) => console.warn('System bar appearance unavailable:', err));
+    }
   }
 
   async setTheme(theme: ThemeMode): Promise<void> {
@@ -469,12 +463,6 @@ export class AppStore {
     this.applyTheme(this.settings.theme);
     this.notify();
     return true;
-  }
-
-  async reinstallBadenStarterPack(): Promise<void> {
-    await installDataPackFromUrl(this.db, './data/baden_pack.json');
-    await this.reloadAll();
-    this.notify();
   }
 
   async getStorageStats(): Promise<StorageStats> {

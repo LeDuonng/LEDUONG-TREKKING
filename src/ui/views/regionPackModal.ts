@@ -93,7 +93,7 @@ export function openRegionPackManagerModal(
     impBox.appendChild(createEl('h4', 'font-bold text-xs uppercase tracking-wide text-emerald-700 dark:text-emerald-400', 'Nạp tệp PMTiles cục bộ'));
 
     const nameIn = createEl('input', 'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5');
-    nameIn.placeholder = 'Tên Region Pack (VD: Núi Bà Đen DEM Local)';
+    nameIn.placeholder = 'Tên Region Pack (VD: Vietnam Offline Topo)';
     const kindSel = createEl('select', 'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5');
     for (const [val, lbl] of [['raster', 'Raster Base Map (.pmtiles)'], ['dem', 'DEM Terrarium 3D (.pmtiles)'], ['vector', 'Vector Tiles (.pmtiles)'], ['contour', 'Contour Lines (.pmtiles)']] as const) {
       const o = createEl('option', '', lbl);
@@ -101,7 +101,16 @@ export function openRegionPackManagerModal(
       kindSel.appendChild(o);
     }
     const srcIn = createEl('input', 'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5');
-    srcIn.placeholder = 'Nguồn & Giấy phép (VD: Copernicus DEM GLO-30 / CC-BY-4.0)';
+    srcIn.placeholder = 'Nguồn & Giấy phép (VD: nguồn dữ liệu / giấy phép)';
+    const trailForBbox = store.getActiveTrail();
+    const requiredCoverageBbox = trailForBbox ? computeCorridorBbox(trailForBbox.segments, 2500) : null;
+    const coverageHint = createEl('p', 'text-[11px] text-slate-500', requiredCoverageBbox
+      ? `Phạm vi thực tế sẽ đọc từ PMTiles header; cần bao phủ tuyến GPX đang chọn (${requiredCoverageBbox.map((value) => value.toFixed(5)).join(', ')}).`
+      : 'Phạm vi địa lý được đọc trực tiếp từ PMTiles header, không nhập thủ công.');
+    const demEncodingSel = createEl('select', 'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5');
+    for (const [value, label] of [['terrarium', 'DEM encoding: Terrarium RGB'], ['mapbox', 'DEM encoding: Mapbox RGB']] as const) {
+      const option = createEl('option', '', label); option.value = value; demEncodingSel.appendChild(option);
+    }
 
     const pmInput = createEl('input', 'hidden');
     pmInput.type = 'file';
@@ -110,16 +119,15 @@ export function openRegionPackManagerModal(
       const file = pmInput.files?.[0];
       if (!file) return;
       try {
-        const trail = store.getActiveTrail();
-        const bbox = (trail ? computeCorridorBbox(trail.segments, 2500) : null) ?? [106.14, 11.35, 106.2, 11.4];
         const installed = await packManager.installLocalPmtilesFile({
           file,
           name: nameIn.value.trim() || file.name,
           kind: kindSel.value as RegionPackFileEntry['kind'],
-          bbox,
+          coverageBbox: requiredCoverageBbox ?? undefined,
           source: srcIn.value.trim() || 'Tệp PMTiles cục bộ',
           license: srcIn.value.trim() || 'Người dùng tự cung cấp',
-          attribution: srcIn.value.trim() || 'Local PMTiles'
+          attribution: srcIn.value.trim() || 'Local PMTiles',
+          demEncoding: demEncodingSel.value as 'terrarium' | 'mapbox'
         });
         await mapEngine.refreshPacksAndLayers();
         onChanged();
@@ -135,23 +143,32 @@ export function openRegionPackManagerModal(
     const pmBtn = createEl('button', 'w-full py-2 rounded-xl bg-emerald-600 text-white font-bold', 'Chọn tệp .pmtiles từ máy');
     pmBtn.type = 'button';
     pmBtn.onclick = () => pmInput.click();
-    impBox.append(nameIn, kindSel, srcIn, pmInput, pmBtn);
+    kindSel.onchange = () => { demEncodingSel.hidden = kindSel.value !== 'dem'; };
+    demEncodingSel.hidden = kindSel.value !== 'dem';
+    impBox.append(nameIn, kindSel, demEncodingSel, srcIn, coverageHint, pmInput, pmBtn);
     body.appendChild(impBox);
 
     // 3. Download from Self-hosted Manifest URL + Estimator
     const dlBox = createEl('div', 'p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2 text-xs');
     dlBox.appendChild(createEl('h4', 'font-bold text-xs uppercase tracking-wide text-blue-700 dark:text-blue-400', 'Tải Region Pack từ Host riêng (R2 / Netlify)'));
 
-    const trail = store.getActiveTrail();
-    const estBbox = (trail ? computeCorridorBbox(trail.segments, 2000) : null) ?? [106.14, 11.35, 106.2, 11.4];
-    const est = estimatePackTilesAndSize(estBbox, 12, 15, 28);
-    dlBox.appendChild(
-      createEl(
-        'div',
-        'font-mono text-[11px] text-slate-500',
-        `Ước tính hành lang tuyến đang chọn (z12–15): ~${est.tileCount} tile (~${(est.estimatedBytes / 1048576).toFixed(1)} MB)`
-      )
-    );
+    const estimateBboxIn = createEl('input', 'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 font-mono text-[11px]');
+    estimateBboxIn.placeholder = 'BBox: minLon, minLat, maxLon, maxLat';
+    const selectedTrailForEstimate = store.getActiveTrail();
+    const routeBboxForEstimate = selectedTrailForEstimate ? computeCorridorBbox(selectedTrailForEstimate.segments, 2000) : null;
+    if (routeBboxForEstimate) estimateBboxIn.value = routeBboxForEstimate.join(', ');
+    const estimateText = createEl('div', 'font-mono text-[11px] text-slate-500', 'Chọn tuyến GPX hoặc nhập BBox để tính ước lượng.');
+    const updateEstimate = () => {
+      const values = estimateBboxIn.value.split(',').map((part) => Number(part.trim()));
+      if (values.length !== 4 || !values.every(Number.isFinite)) { estimateText.textContent = 'Chọn tuyến GPX hoặc nhập BBox hợp lệ để ước lượng.'; return; }
+      const [minLon, minLat, maxLon, maxLat] = values;
+      if (minLon! < -180 || maxLon! > 180 || minLat! < -90 || maxLat! > 90 || minLon! >= maxLon! || minLat! >= maxLat!) { estimateText.textContent = 'BBox không hợp lệ.'; return; }
+      const estimate = estimatePackTilesAndSize([minLon!, minLat!, maxLon!, maxLat!], 12, 15, 28);
+      estimateText.textContent = `Ước tính z12–15: ~${estimate.tileCount} tile (~${(estimate.estimatedBytes / 1048576).toFixed(1)} MB). Đây là ước lượng, không phải dữ liệu đã tải.`;
+    };
+    estimateBboxIn.addEventListener('input', updateEstimate);
+    updateEstimate();
+    dlBox.append(estimateBboxIn, estimateText);
 
     const urlIn = createEl('input', 'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 font-mono text-[11px]');
     urlIn.placeholder = 'https://your-r2-or-netlify-host/pack_manifest.json';

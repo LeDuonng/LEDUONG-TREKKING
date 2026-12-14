@@ -65,6 +65,7 @@ export interface FlythroughHudState {
 }
 
 let pmtilesProtocolRegistered = false;
+const localPmtilesReaders = new Map<string, { sourceKey: string; reader: PMTiles }>();
 let activePackResolver: RegionPackManager | null = null;
 
 function ensurePmtilesProtocol(packManager: RegionPackManager): void {
@@ -78,10 +79,21 @@ function ensurePmtilesProtocol(packManager: RegionPackManager): void {
     const localMatch = params.url.match(/^pmtiles:\/\/local\/([^/]+)\/([^/]+)\/(\d+)\/(\d+)\/(\d+)/);
     if (localMatch && activePackResolver) {
       const [, packId, fileName, zStr, xStr, yStr] = localMatch;
-      const src = await activePackResolver.getLocalPmtilesSource(decodeURIComponent(packId!), decodeURIComponent(fileName!));
+      const decodedPackId = decodeURIComponent(packId!);
+      const decodedFileName = decodeURIComponent(fileName!);
+      const cacheKey = `${decodedPackId}::${decodedFileName}`;
+      const src = await activePackResolver.getLocalPmtilesSource(decodedPackId, decodedFileName);
       if (!src) return { data: new ArrayBuffer(0) };
-      const pm = new PMTiles(src);
-      const tile = await pm.getZxy(Number(zStr), Number(xStr), Number(yStr));
+      let cached = localPmtilesReaders.get(cacheKey);
+      if (!cached || cached.sourceKey !== src.getKey()) {
+        cached = { sourceKey: src.getKey(), reader: new PMTiles(src) };
+        localPmtilesReaders.set(cacheKey, cached);
+        if (localPmtilesReaders.size > 96) {
+          const oldestKey = localPmtilesReaders.keys().next().value;
+          if (oldestKey && oldestKey !== cacheKey) localPmtilesReaders.delete(oldestKey);
+        }
+      }
+      const tile = await cached.reader.getZxy(Number(zStr), Number(xStr), Number(yStr));
       return { data: tile?.data ?? new ArrayBuffer(0) };
     }
     return remoteProto.tile(params as unknown as Parameters<Protocol['tile']>[0], abortController);
@@ -169,7 +181,7 @@ export class UnifiedMapEngine {
   }
 
   async refreshPacksAndLayers(): Promise<void> {
-    this.installedPacks = await this.packManager.listInstalledPacks();
+    this.installedPacks = (await this.packManager.listInstalledPacks()).filter((pack) => pack.status === 'complete' && pack.verifiedSha256);
     const prevVisibility = new Map(this.layers.map((l) => [l.id, { visible: l.visible, opacity: l.opacity }]));
     this.layers = createDefaultLayerRegistry(this.installedPacks).map((l) => {
       const prev = prevVisibility.get(l.id);
@@ -178,10 +190,21 @@ export class UnifiedMapEngine {
   }
 
   private buildStyleSpec(presetDemMaxZoom: number): maplibregl.StyleSpecification {
-    const rasterPack = this.installedPacks.find((p) => p.manifest.files.some((f) => f.kind === 'raster' || f.kind === 'vector'));
-    const rasterFile = rasterPack?.manifest.files.find((f) => f.kind === 'raster');
-    const demPack = this.installedPacks.find((p) => p.manifest.files.some((f) => f.kind === 'dem'));
-    const demFile = demPack?.manifest.files.find((f) => f.kind === 'dem');
+    const rasterCandidate = this.installedPacks
+      .map((pack) => ({ pack, file: pack.manifest.files.find((file) => file.kind === 'raster') }))
+      .find((entry) => Boolean(entry.file));
+    const rasterPack = rasterCandidate?.pack;
+    const rasterFile = rasterCandidate?.file;
+    const hillshadeCandidate = this.installedPacks
+      .map((pack) => ({ pack, file: pack.manifest.files.find((file) => file.kind === 'hillshade') }))
+      .find((entry) => Boolean(entry.file));
+    const hillshadePack = hillshadeCandidate?.pack;
+    const hillshadeFile = hillshadeCandidate?.file;
+    const demCandidate = this.installedPacks
+      .map((pack) => ({ pack, file: pack.manifest.files.find((file) => file.kind === 'dem') }))
+      .find((entry) => Boolean(entry.file));
+    const demPack = demCandidate?.pack;
+    const demFile = demCandidate?.file;
 
     const sources: maplibregl.StyleSpecification['sources'] = {};
     const layers: maplibregl.LayerSpecification[] = [
@@ -204,8 +227,9 @@ export class UnifiedMapEngine {
         layout: { visibility: this.isLayerVisible('topo') ? 'visible' : 'none' },
         paint: { 'raster-opacity': this.getLayerOpacity('topo') }
       });
-    } else if (typeof navigator !== 'undefined' && navigator.onLine) {
-      // Optional online-only fallback layers (explicitly labeled online-only in Layer Drawer)
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      // Keep online fallback sources available even when a local PMTiles pack is installed.
       sources.online_topo = {
         type: 'raster',
         tiles: ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png'],
@@ -232,14 +256,14 @@ export class UnifiedMapEngine {
           id: 'layer-online-topo',
           type: 'raster',
           source: 'online_topo',
-          layout: { visibility: this.isLayerVisible('topo') ? 'visible' : 'none' },
+          layout: { visibility: this.isLayerVisible('topo') && !rasterFile && !this.hasOfflineVectorGroup('topo') ? 'visible' : 'none' },
           paint: { 'raster-opacity': this.getLayerOpacity('topo') }
         },
         {
           id: 'layer-online-osm',
           type: 'raster',
           source: 'online_osm',
-          layout: { visibility: this.isLayerVisible('street') ? 'visible' : 'none' },
+          layout: { visibility: this.isLayerVisible('street') && !this.hasOfflineVectorGroup('street') ? 'visible' : 'none' },
           paint: { 'raster-opacity': this.getLayerOpacity('street') }
         },
         {
@@ -250,6 +274,70 @@ export class UnifiedMapEngine {
           paint: { 'raster-opacity': this.getLayerOpacity('satellite') }
         }
       );
+    }
+
+    // Render locally installed MVT layers only when their PMTiles metadata declares
+    // a source-layer that this style knows how to draw. Unknown layer schemas remain
+    // installed but are not advertised as rendered offline basemaps.
+    const vectorCandidates = this.installedPacks.flatMap((pack) => pack.manifest.files
+      .filter((file) => file.encoding === 'mvt' || file.kind === 'vector' || file.kind === 'contour' || file.kind === 'poi')
+      .map((file) => ({ pack, file, names: file.vectorLayers ?? (pack.manifest.files.filter((candidate) => candidate.kind === 'vector' || candidate.kind === 'contour' || candidate.kind === 'poi').length === 1 ? pack.manifest.vectorLayerNames ?? [] : []) }))
+      .filter((candidate) => candidate.names.length > 0));
+
+    const topoIds = new Set(['earth', 'landcover', 'landuse', 'natural', 'water', 'building', 'buildings']);
+    const streetIds = new Set(['transportation', 'transportation_name', 'waterway', 'boundary', 'boundaries', 'road', 'roads']);
+    const contourIds = new Set(['contour', 'contours']);
+    const poiIds = new Set(['poi', 'pois', 'mountain_peak', 'place', 'places']);
+    let vectorSourceIndex = 0;
+    for (const candidate of vectorCandidates) {
+      const sourceId = `offline_vector_${vectorSourceIndex}`;
+      sources[sourceId] = {
+        type: 'vector',
+        tiles: [`pmtiles://local/${encodeURIComponent(candidate.pack.manifest.id)}/${encodeURIComponent(candidate.file.fileName)}/{z}/{x}/{y}`],
+        minzoom: candidate.file.minZoom,
+        maxzoom: candidate.file.maxZoom,
+        attribution: candidate.pack.manifest.attribution
+      };
+      for (const rawName of candidate.names) {
+        const sourceLayer = rawName.toLowerCase();
+        const slug = sourceLayer.replace(/[^a-z0-9_-]/g, '-');
+        let mapGroup: 'topo' | 'street' | 'contour' | 'poi' | null = null;
+        let layer: maplibregl.LayerSpecification | null = null;
+        if (topoIds.has(sourceLayer)) {
+          mapGroup = 'topo';
+          const color = sourceLayer === 'water' ? '#9dc8e8' : ['building', 'buildings'].includes(sourceLayer) ? '#cbd5e1' : sourceLayer === 'landuse' ? '#dce8d2' : sourceLayer === 'earth' ? '#e7e5d8' : '#e6eddc';
+          layer = { id: `layer-offline-vector-topo-${vectorSourceIndex}-${slug}`, type: 'fill', source: sourceId, 'source-layer': rawName, layout: { visibility: this.isLayerVisible('topo') ? 'visible' : 'none' }, paint: { 'fill-color': color, 'fill-outline-color': '#a8b5a2', 'fill-opacity': this.getLayerOpacity('topo') } };
+        } else if (streetIds.has(sourceLayer)) {
+          mapGroup = 'street';
+          layer = { id: `layer-offline-vector-street-${vectorSourceIndex}-${slug}`, type: 'line', source: sourceId, 'source-layer': rawName, layout: { visibility: this.isLayerVisible('street') ? 'visible' : 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': sourceLayer === 'waterway' ? '#6baed6' : '#64748b', 'line-width': sourceLayer === 'boundary' ? 1 : 1.6, 'line-opacity': this.getLayerOpacity('street') } };
+        } else if (contourIds.has(sourceLayer)) {
+          mapGroup = 'contour';
+          layer = { id: `layer-offline-vector-contour-${vectorSourceIndex}-${slug}`, type: 'line', source: sourceId, 'source-layer': rawName, layout: { visibility: this.isLayerVisible('contour') ? 'visible' : 'none' }, paint: { 'line-color': '#a16207', 'line-width': 1, 'line-opacity': this.getLayerOpacity('contour') } };
+        } else if (poiIds.has(sourceLayer)) {
+          mapGroup = 'poi';
+          layer = { id: `layer-offline-vector-poi-${vectorSourceIndex}-${slug}`, type: 'circle', source: sourceId, 'source-layer': rawName, layout: { visibility: this.isLayerVisible('poi') ? 'visible' : 'none' }, paint: { 'circle-radius': 3, 'circle-color': '#0f766e', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1, 'circle-opacity': this.getLayerOpacity('poi') } };
+        }
+        if (layer && mapGroup) layers.push(layer);
+      }
+      vectorSourceIndex++;
+    }
+
+    if (hillshadePack && hillshadeFile) {
+      sources.local_hillshade = {
+        type: 'raster',
+        tiles: [`pmtiles://local/${encodeURIComponent(hillshadePack.manifest.id)}/${encodeURIComponent(hillshadeFile.fileName)}/{z}/{x}/{y}`],
+        tileSize: 256,
+        minzoom: hillshadeFile.minZoom,
+        maxzoom: hillshadeFile.maxZoom,
+        attribution: hillshadePack.manifest.attribution
+      };
+      layers.push({
+        id: 'layer-offline-hillshade',
+        type: 'raster',
+        source: 'local_hillshade',
+        layout: { visibility: this.isLayerVisible('hillshade') ? 'visible' : 'none' },
+        paint: { 'raster-opacity': this.getLayerOpacity('hillshade') }
+      });
     }
 
     if (demPack && demFile) {
@@ -274,7 +362,7 @@ export class UnifiedMapEngine {
         id: 'layer-hillshade',
         type: 'hillshade',
         source: 'local_dem_hillshade',
-        layout: { visibility: this.isLayerVisible('hillshade') ? 'visible' : 'none' },
+        layout: { visibility: this.isLayerVisible('hillshade') && !hillshadeFile ? 'visible' : 'none' },
         paint: { 'hillshade-exaggeration': 0.55 }
       });
     }
@@ -284,6 +372,24 @@ export class UnifiedMapEngine {
       spec.terrain = { source: 'local_dem', exaggeration: this.exaggeration };
     }
     return spec;
+  }
+
+  private hasOfflineVectorGroup(group: 'topo' | 'street' | 'contour' | 'poi'): boolean {
+    const names = new Set<string>();
+    for (const pack of this.installedPacks) {
+      const vectorFiles = pack.manifest.files.filter((file) => file.encoding === 'mvt' || file.kind === 'vector' || file.kind === 'contour' || file.kind === 'poi');
+      for (const file of vectorFiles) {
+        const sourceNames = file.vectorLayers ?? (vectorFiles.length === 1 ? pack.manifest.vectorLayerNames ?? [] : []);
+        sourceNames.forEach((name) => names.add(name.toLowerCase()));
+      }
+    }
+    const groups: Record<typeof group, Set<string>> = {
+      topo: new Set(['earth', 'landcover', 'landuse', 'natural', 'water', 'building', 'buildings']),
+      street: new Set(['transportation', 'transportation_name', 'waterway', 'boundary', 'boundaries', 'road', 'roads']),
+      contour: new Set(['contour', 'contours']),
+      poi: new Set(['poi', 'pois', 'mountain_peak', 'place', 'places'])
+    };
+    return Array.from(names).some((name) => groups[group].has(name));
   }
 
   private isLayerVisible(id: string): boolean {
@@ -297,7 +403,7 @@ export class UnifiedMapEngine {
   async mount(
     container: HTMLElement,
     qualityMode: QualityMode = 'balanced',
-    center: [number, number] = [106.1676, 11.3727]
+    center: [number, number] = [0, 20]
   ): Promise<void> {
     this.containerEl = container;
     await this.refreshPacksAndLayers();
@@ -307,6 +413,10 @@ export class UnifiedMapEngine {
       this.destroy();
     }
 
+    const hasSelectedLocation = Boolean(
+      this.activeTrail?.segments[0]?.[0] ||
+      (this.activeMountain?.lon != null && this.activeMountain?.lat != null)
+    );
     const initialCenter: [number, number] =
       this.activeTrail?.segments[0]?.[0]
         ? [this.activeTrail.segments[0][0].lon, this.activeTrail.segments[0][0].lat]
@@ -317,7 +427,7 @@ export class UnifiedMapEngine {
     this.map = new maplibregl.Map({
       container,
       center: initialCenter,
-      zoom: 14.2,
+      zoom: hasSelectedLocation ? 14.2 : 2.5,
       pitch: this.is3D ? 60 : 0,
       bearing: 0,
       maxPitch: preset.maxPitch,
@@ -750,7 +860,7 @@ export class UnifiedMapEngine {
       street: ['layer-online-osm'],
       satellite: ['layer-online-sat'],
       sat_terrain: ['layer-online-sat'],
-      hillshade: ['layer-hillshade'],
+      hillshade: ['layer-hillshade', 'layer-offline-hillshade'],
       gpx_route: ['lyr-gpx-casing', 'lyr-gpx-line'],
       recorded_track: ['lyr-recorded-track'],
       live_gps: ['lyr-live-gps', 'lyr-live-gps-accuracy'],
@@ -760,8 +870,16 @@ export class UnifiedMapEngine {
       custom_layers: ['lyr-custom-lines']
     };
     for (const lid of mapLayerPairs[layerId] ?? []) {
-      if (this.map.getLayer(lid)) {
-        this.map.setLayoutProperty(lid, 'visibility', visible ? 'visible' : 'none');
+      if (!this.map.getLayer(lid)) continue;
+      let shouldShow = visible;
+      if (lid === 'layer-online-topo' && this.hasOfflineVectorGroup('topo')) shouldShow = false;
+      if (lid === 'layer-online-osm' && this.hasOfflineVectorGroup('street')) shouldShow = false;
+      if (lid === 'layer-online-topo' && this.installedPacks.some((pack) => pack.manifest.files.some((file) => file.kind === 'raster'))) shouldShow = false;
+      this.map.setLayoutProperty(lid, 'visibility', shouldShow ? 'visible' : 'none');
+    }
+    for (const styleLayer of this.map.getStyle().layers ?? []) {
+      if (styleLayer.id.startsWith(`layer-offline-vector-${layerId}-`) && this.map.getLayer(styleLayer.id)) {
+        this.map.setLayoutProperty(styleLayer.id, 'visibility', visible ? 'visible' : 'none');
       }
     }
     if (layerId === 'dem') {
@@ -784,8 +902,15 @@ export class UnifiedMapEngine {
       this.map.setPaintProperty('layer-online-osm', 'raster-opacity', opacity);
     } else if (layerId === 'satellite' && this.map.getLayer('layer-online-sat')) {
       this.map.setPaintProperty('layer-online-sat', 'raster-opacity', opacity);
-    } else if (layerId === 'hillshade' && this.map.getLayer('layer-hillshade')) {
-      this.map.setPaintProperty('layer-hillshade', 'hillshade-exaggeration', opacity);
+    } else if (layerId === 'hillshade') {
+      if (this.map.getLayer('layer-hillshade')) this.map.setPaintProperty('layer-hillshade', 'hillshade-exaggeration', opacity);
+      if (this.map.getLayer('layer-offline-hillshade')) this.map.setPaintProperty('layer-offline-hillshade', 'raster-opacity', opacity);
+    }
+    for (const styleLayer of this.map.getStyle().layers ?? []) {
+      if (!styleLayer.id.startsWith(`layer-offline-vector-${layerId}-`) || !this.map.getLayer(styleLayer.id)) continue;
+      if (styleLayer.type === 'fill') this.map.setPaintProperty(styleLayer.id, 'fill-opacity', opacity);
+      else if (styleLayer.type === 'line') this.map.setPaintProperty(styleLayer.id, 'line-opacity', opacity);
+      else if (styleLayer.type === 'circle') this.map.setPaintProperty(styleLayer.id, 'circle-opacity', opacity);
     }
   }
 

@@ -1,4 +1,5 @@
 import './styles/app.css';
+import { Capacitor } from '@capacitor/core';
 import { AppStore, type AppTab } from './core/appStore';
 import { createEl } from './core/sanitize';
 import { initAndroidFileIntentHandler } from './native/androidIntentBridge';
@@ -84,7 +85,9 @@ function renderNav(activeTab: AppTab): void {
   }
   if (mobileNav) {
     mobileNav.innerHTML = '';
-    for (const tab of TABS) {
+    const primaryIds: AppTab[] = ['dashboard', 'map', 'tracker', 'trails', 'tools'];
+    const mobileTabs = TABS.filter((tab) => primaryIds.includes(tab.id));
+    for (const tab of mobileTabs) {
       const active = tab.id === activeTab;
       const btn = createEl(
         'button',
@@ -100,7 +103,46 @@ function renderNav(activeTab: AppTab): void {
       btn.onclick = () => store.setTab(tab.id);
       mobileNav.appendChild(btn);
     }
+    const moreActive = !primaryIds.includes(activeTab);
+    const more = createEl(
+      'button',
+      `shrink-0 min-w-[50px] flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] font-bold ${moreActive ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`
+    );
+    more.type = 'button';
+    more.appendChild(createIconSvg('layers', 'w-5 h-5 mb-0.5'));
+    more.appendChild(createEl('span', '', 'Thêm'));
+    more.setAttribute('aria-label', 'Mở các chức năng khác');
+    more.onclick = () => openMoreSheet(activeTab);
+    mobileNav.appendChild(more);
   }
+}
+
+function openMoreSheet(activeTab: AppTab): void {
+  const backdrop = document.getElementById('mobile-more-sheet');
+  const items = document.getElementById('more-sheet-items');
+  if (!backdrop || !items) return;
+  items.innerHTML = '';
+  const primary = new Set<AppTab>(['dashboard', 'map', 'tracker', 'trails', 'tools']);
+  for (const tab of TABS.filter((item) => !primary.has(item.id))) {
+    const button = createEl(`button`, `more-sheet-item ${tab.id === activeTab ? 'active' : ''}`);
+    button.type = 'button';
+    button.appendChild(createIconSvg(tab.icon, 'w-5 h-5 shrink-0'));
+    button.appendChild(createEl('span', '', tab.shortLabel));
+    button.onclick = () => {
+      backdrop.classList.add('hidden');
+      backdrop.setAttribute('aria-hidden', 'true');
+      store.setTab(tab.id);
+    };
+    items.appendChild(button);
+  }
+  backdrop.classList.remove('hidden');
+  backdrop.setAttribute('aria-hidden', 'false');
+}
+
+function closeMoreSheet(): void {
+  const backdrop = document.getElementById('mobile-more-sheet');
+  backdrop?.classList.add('hidden');
+  backdrop?.setAttribute('aria-hidden', 'true');
 }
 
 function renderActiveView(): void {
@@ -116,6 +158,9 @@ function renderActiveView(): void {
   }
   if (lastRenderedTab === 'tools' && store.activeTab !== 'tools') {
     toolsView.unmount();
+  }
+  if (lastRenderedTab === 'safety' && store.activeTab !== 'safety') {
+    safetyView.unmount();
   }
   const stayOnMap = lastRenderedTab === 'map' && store.activeTab === 'map';
   lastRenderedTab = store.activeTab;
@@ -163,6 +208,18 @@ function renderActiveView(): void {
 }
 
 async function bootstrap(): Promise<void> {
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+    document.documentElement.classList.add('native-android');
+  }
+  document.getElementById('close-more-sheet')?.addEventListener('click', closeMoreSheet);
+  document.getElementById('mobile-more-sheet')?.addEventListener('click', (event) => {
+    if (event.target === event.currentTarget) closeMoreSheet();
+  });
+  document.getElementById('modal-close')?.addEventListener('click', () => {
+    const modal = document.getElementById('app-modal');
+    modal?.classList.add('hidden');
+    modal?.setAttribute('aria-hidden', 'true');
+  });
   store.subscribe(renderActiveView);
   window.addEventListener('online', updateNetworkBadge);
   window.addEventListener('offline', updateNetworkBadge);

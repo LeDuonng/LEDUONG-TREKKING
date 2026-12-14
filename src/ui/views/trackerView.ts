@@ -80,8 +80,40 @@ export class TrackerViewRenderer {
       const startBtn = createEl('button', 'px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold', 'BẮT ĐẦU GHI GPS');
       startBtn.type = 'button';
       startBtn.onclick = () => {
-        void this.tracker.startTracking(modeSel.value as GpsMode);
-        showToast('Đã khởi động phiên ghi hành trình.', 'success');
+        openModal({
+          title: 'Bắt đầu ghi hành trình GPS?',
+          buildBody: (body) => {
+            body.appendChild(createEl('p', 'text-sm leading-relaxed text-slate-700 dark:text-slate-200', 'LE DUONG TREKKING sẽ dùng vị trí thiết bị để hiển thị vị trí của bạn và ghi lại tuyến đường sau khi bạn xác nhận bắt đầu.'));
+            const notes = createEl('ul', 'mt-3 space-y-2 list-disc pl-5 text-xs leading-relaxed text-slate-600 dark:text-slate-300');
+            [
+              'Android sẽ hỏi quyền Vị trí. Hãy chọn vị trí chính xác để có kết quả trekking tốt hơn; quyền gần đúng vẫn được hỗ trợ nhưng độ chính xác có thể thấp.',
+              'Trên Android, dịch vụ GPS nền và thông báo thường trực chỉ chạy trong khi phiên ghi đang hoạt động. Hãy bắt đầu khi ứng dụng đang mở.',
+              'Tọa độ thô được lưu cục bộ trên thiết bị để khôi phục phiên và đồng bộ vào nhật ký. Không gửi tự động lên máy chủ.',
+              'Trên Web/PWA, trình duyệt có thể tạm dừng GPS khi khóa màn hình hoặc đưa ứng dụng xuống nền.'
+            ].forEach((text) => notes.appendChild(createEl('li', '', text)));
+            body.appendChild(notes);
+          },
+          buttons: [
+            { text: 'Để sau' },
+            {
+              text: 'Đồng ý & bắt đầu',
+              className: 'px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 text-white',
+              onClick: async () => {
+                startBtn.disabled = true;
+                startBtn.textContent = 'ĐANG KHỞI ĐỘNG…';
+                try {
+                  await this.tracker.startTracking(modeSel.value as GpsMode);
+                  showToast('GPS đã khởi động. Hãy kiểm tra biểu tượng GPS và thông báo đang ghi.', 'success');
+                } catch (error) {
+                  showToast((error as Error)?.message || 'Không thể khởi động GPS. Hãy kiểm tra quyền Vị trí và GPS hệ thống.', 'error');
+                } finally {
+                  startBtn.disabled = false;
+                  startBtn.textContent = 'BẮT ĐẦU GHI GPS';
+                }
+              }
+            }
+          ]
+        });
       };
       ctrlRow.append(modeSel, startBtn);
     } else {

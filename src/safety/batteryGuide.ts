@@ -11,25 +11,25 @@ export const MANUFACTURER_BATTERY_GUIDES: ManufacturerGuide[] = [
   {
     brand: 'Xiaomi / Redmi / POCO',
     osSkin: 'MIUI / HyperOS',
-    autoStart: 'Cài đặt → Ứng dụng → Quản lý ứng dụng → ▲ LE DUONG TREKKING → Bật "Tự khởi chạy" (Auto Start).',
-    batteryOpt: 'Tiết kiệm pin → Chọn "Không hạn chế" (No restrictions).',
-    backgroundActivity: 'Quyền khác → Cho phép chạy nền và hiển thị trên màn hình khóa.',
-    lockRecents: 'Mở danh sách ứng dụng gần đây (Recents), nhấn giữ app ▲ LE DUONG TREKKING → chạm biểu tượng ổ khóa để ghim.'
+    autoStart: 'Nếu HyperOS có mục Tự khởi chạy: Cài đặt → Ứng dụng → Quyền → Tự khởi chạy nền (Background autostart) → bật cho LE DUONG TREKKING. Tên/vị trí mục có thể thay đổi theo bản HyperOS.',
+    batteryOpt: 'Cài đặt → Ứng dụng → Quản lý ứng dụng → LE DUONG TREKKING → Tiết kiệm pin → Không hạn chế (No restrictions) khi cần ghi GPS dài giờ.',
+    backgroundActivity: 'Cho phép thông báo của kênh Theo dõi GPS, cho phép hoạt động nền nếu HyperOS cung cấp. Với luồng bắt đầu tracking từ màn hình app, chỉ cấp quyền vị trí khi dùng ứng dụng; không xin ACCESS_BACKGROUND_LOCATION. Nếu HyperOS ngắt GPS khi thử thực tế, kiểm tra mục Tiết kiệm pin và đặt ứng dụng Không hạn chế.',
+    lockRecents: 'Có thể khóa thẻ LE DUONG TREKKING trong Recents để giảm khả năng bị dọn thủ công; đây không phải bảo đảm chống Force Stop hoặc chính sách nhiệt/pin của hệ thống.'
   },
   {
     brand: 'OPPO / Realme',
     osSkin: 'ColorOS / Realme UI',
-    autoStart: 'Quản lý ứng dụng → ▲ LE DUONG TREKKING → Mức sử dụng pin → Bật "Cho phép khởi chạy tự động".',
-    batteryOpt: 'Bật "Cho phép hoạt động nền" (Allow background activity) và tắt "Tối ưu hóa sử dụng pin".',
-    backgroundActivity: 'Cài đặt Pin → Tắt chế độ Ngủ chờ thông minh (Sleep standby optimization) cho ứng dụng.',
+    autoStart: 'Chỉ bật Tự khởi chạy nếu bạn cần mở app tự động theo một workflow riêng. Với GPS trekking, hãy mở ứng dụng và chủ động bấm Bắt đầu ghi GPS.',
+    batteryOpt: 'Bắt đầu bằng cấu hình mặc định. Nếu thử nghiệm cho thấy GPS bị ngắt khi khóa màn hình, mở Thông tin ứng dụng → Pin và chọn chế độ ít hạn chế hơn nếu thiết bị có tùy chọn.',
+    backgroundActivity: 'Cấp quyền vị trí khi dùng ứng dụng, bật thông báo và bắt đầu tracking khi app đang hiển thị. Không yêu cầu quyền vị trí Luôn cho phép cho luồng Foreground Service này.',
     lockRecents: 'Trong màn hình đa nhiệm, chạm menu (⋮) của thẻ app → chọn "Khóa" (Lock).'
   },
   {
     brand: 'Vivo / iQOO',
     osSkin: 'Funtouch OS / OriginOS',
-    autoStart: 'iManager → Quản lý ứng dụng → Tự khởi động → Bật cho ▲ LE DUONG TREKKING.',
-    batteryOpt: 'Cài đặt → Pin → Tiêu thụ điện nền cao (Background power consumption) → Chọn "Không hạn chế" / Cho phép chạy nền cao.',
-    backgroundActivity: 'Quyền vị trí đặt ở mức "Luôn cho phép" (Allow all the time).',
+    autoStart: 'Chỉ bật Tự khởi động nếu có workflow cần tự mở ứng dụng. Với GPS trekking, hãy mở app và chủ động bấm Bắt đầu ghi GPS.',
+    batteryOpt: 'Giữ mặc định trước. Chỉ giảm giới hạn tiết kiệm pin nếu kiểm thử trên máy cho thấy GPS bị dừng khi khóa màn hình.',
+    backgroundActivity: 'Cấp quyền vị trí khi dùng ứng dụng và bắt đầu chuyến đi từ màn hình app. Không yêu cầu “Luôn cho phép” cho luồng Foreground Service này.',
     lockRecents: 'Vuốt xuống hoặc chạm biểu tượng khóa trên thẻ ứng dụng trong Recents.'
   },
   {
@@ -44,11 +44,11 @@ export const MANUFACTURER_BATTERY_GUIDES: ManufacturerGuide[] = [
     brand: 'Huawei',
     osSkin: 'EMUI / HarmonyOS',
     autoStart: 'Cài đặt → Pin → Khởi chạy ứng dụng (App launch) → Chuyển ▲ LE DUONG TREKKING sang "Quản lý thủ công".',
-    batteryOpt: 'Trong Quản lý thủ công, bật cả 3 mục: Tự động khởi chạy, Khởi chạy gián tiếp, Chạy ở chế độ nền.',
-    backgroundActivity: 'Cài đặt → Ứng dụng → Quyền truy cập đặc biệt → Bỏ qua tối ưu hóa pin → Cho phép.',
+    batteryOpt: 'Không cần bật quyền tự khởi chạy cho phiên GPS do người dùng chủ động bắt đầu. Chỉ điều chỉnh quản lý pin nếu đã xác nhận GPS bị ngắt trong thử nghiệm thực tế.',
+    backgroundActivity: 'Cho phép thông báo GPS và bắt đầu tracking từ màn hình app. Chỉ chỉnh chế độ pin khi thử nghiệm cho thấy Huawei quản lý nền làm gián đoạn GPS.',
     lockRecents: 'Kéo thẻ ứng dụng xuống trong Recents để hiện biểu tượng ổ khóa.'
   }
 ];
 
 export const ANDROID_BACKGROUND_LIMIT_NOTE =
-  'Lưu ý kỹ thuật: Các thiết lập trên giúp giảm nguy cơ hệ điều hành đóng băng GPS nền, nhưng KHÔNG có ứng dụng nào giữ được GPS nếu người dùng nhấn "Buộc dừng" (Force Stop) trong Cài đặt Android hoặc thu hồi quyền Vị trí.';
+  'Lưu ý kỹ thuật: Foreground GPS phải được người dùng chủ động bắt đầu khi ứng dụng đang hiển thị và đã cấp quyền vị trí. Các thiết lập pin chỉ giảm nguy cơ bị giới hạn; không thể vượt Force Stop, quyền bị thu hồi, tắt GPS hoặc chính sách nhiệt của hệ thống.';

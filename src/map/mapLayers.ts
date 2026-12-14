@@ -1,9 +1,26 @@
 import type { InstalledRegionPack, MapLayerMeta } from './regionPackTypes';
 
+const TOPO_VECTOR_IDS = new Set(['earth', 'landcover', 'landuse', 'natural', 'water', 'building', 'buildings']);
+const STREET_VECTOR_IDS = new Set(['transportation', 'transportation_name', 'waterway', 'boundary', 'boundaries', 'road', 'roads']);
+const CONTOUR_VECTOR_IDS = new Set(['contour', 'contours']);
+const POI_VECTOR_IDS = new Set(['poi', 'pois', 'mountain_peak', 'place', 'places']);
+
+function getVectorLayerNames(installedPacks: InstalledRegionPack[]): string[] {
+  return Array.from(new Set(installedPacks.flatMap((pack) => pack.manifest.files
+    .filter((file) => file.kind === 'vector' || file.kind === 'contour' || file.kind === 'poi')
+    .flatMap((file) => file.vectorLayers ?? (pack.manifest.files.filter((candidate) => candidate.kind === 'vector' || candidate.kind === 'contour' || candidate.kind === 'poi').length === 1 ? pack.manifest.vectorLayerNames ?? [] : []))
+  ).map((name) => name.toLowerCase())));
+}
+
 export function createDefaultLayerRegistry(installedPacks: InstalledRegionPack[]): MapLayerMeta[] {
-  const hasVectorPack = installedPacks.some((p) => p.manifest.files.some((f) => f.kind === 'vector'));
+  const vectorNames = getVectorLayerNames(installedPacks);
+  const hasTopoVector = vectorNames.some((name) => TOPO_VECTOR_IDS.has(name));
+  const hasStreetVector = vectorNames.some((name) => STREET_VECTOR_IDS.has(name));
+  const hasPoiVector = vectorNames.some((name) => POI_VECTOR_IDS.has(name));
+  const hasContourVector = vectorNames.some((name) => CONTOUR_VECTOR_IDS.has(name));
   const hasDemPack = installedPacks.some((p) => p.manifest.files.some((f) => f.kind === 'dem'));
-  const hasContourPack = installedPacks.some((p) => p.manifest.files.some((f) => f.kind === 'contour'));
+  const hasHillshadePack = installedPacks.some((p) => p.manifest.files.some((f) => f.kind === 'hillshade'));
+  const hasContourPack = hasContourVector;
   const hasRasterPack = installedPacks.some((p) => p.manifest.files.some((f) => f.kind === 'raster'));
   const packDate = installedPacks[0]?.manifest.dataDate ?? null;
 
@@ -16,9 +33,9 @@ export function createDefaultLayerRegistry(installedPacks: InstalledRegionPack[]
       opacity: 1,
       legend: 'Nền địa hình (Region Pack cục bộ hoặc OpenTopoMap khi trực tuyến)',
       attribution: '© OpenStreetMap contributors, SRTM | OpenTopoMap (CC-BY-SA)',
-      source: hasVectorPack || hasRasterPack ? 'Region Pack Offline' : 'Online-only (OpenTopoMap)',
-      offlineReady: hasVectorPack || hasRasterPack,
-      onlineOnly: !(hasVectorPack || hasRasterPack),
+      source: hasTopoVector || hasRasterPack ? 'Region Pack Offline' : 'Online-only (OpenTopoMap)',
+      offlineReady: hasTopoVector || hasRasterPack,
+      onlineOnly: !(hasTopoVector || hasRasterPack),
       updatedAt: packDate
     },
     {
@@ -29,9 +46,9 @@ export function createDefaultLayerRegistry(installedPacks: InstalledRegionPack[]
       opacity: 1,
       legend: 'Giao thông và địa danh từ OpenStreetMap',
       attribution: '© OpenStreetMap contributors',
-      source: hasVectorPack ? 'Region Pack Offline' : 'Online-only (OSM)',
-      offlineReady: hasVectorPack,
-      onlineOnly: !hasVectorPack,
+      source: hasStreetVector ? 'Region Pack Offline' : 'Online-only (OSM)',
+      offlineReady: hasStreetVector,
+      onlineOnly: !hasStreetVector,
       updatedAt: packDate
     },
     {
@@ -79,11 +96,11 @@ export function createDefaultLayerRegistry(installedPacks: InstalledRegionPack[]
       group: 'terrain',
       visible: true,
       opacity: 0.55,
-      legend: 'Tạo bóng sườn núi trực tiếp trên GPU từ DEM',
-      attribution: 'GPU Hillshade from DEM',
-      source: hasDemPack ? 'Local DEM PMTiles' : 'Chưa có DEM offline',
-      offlineReady: hasDemPack,
-      onlineOnly: !hasDemPack,
+      legend: 'Lớp đổ bóng từ PMTiles raster hoặc tính trực tiếp từ DEM',
+      attribution: 'Local Hillshade / GPU DEM',
+      source: hasHillshadePack ? 'Region Pack Hillshade' : hasDemPack ? 'Local DEM PMTiles' : 'Chưa có dữ liệu hillshade/DEM offline',
+      offlineReady: hasHillshadePack || hasDemPack,
+      onlineOnly: !(hasHillshadePack || hasDemPack),
       updatedAt: packDate
     },
     {
@@ -92,10 +109,10 @@ export function createDefaultLayerRegistry(installedPacks: InstalledRegionPack[]
       group: 'terrain',
       visible: false,
       opacity: 0.45,
-      legend: 'Độ dốc địa hình (%) đọc từ DEM trong Terrain Tools',
-      attribution: 'DEM Slope Analysis',
-      source: hasDemPack ? 'Local DEM PMTiles' : 'Chưa có DEM offline',
-      offlineReady: hasDemPack,
+      legend: 'Phân tích tại điểm chạm trong Terrain Tools; chưa có lớp tô màu toàn bản đồ.',
+      attribution: 'DEM point analysis',
+      source: hasDemPack ? 'Có DEM cho phân tích điểm' : 'Chưa có DEM offline',
+      offlineReady: false,
       onlineOnly: false,
       updatedAt: packDate
     },
@@ -105,10 +122,10 @@ export function createDefaultLayerRegistry(installedPacks: InstalledRegionPack[]
       group: 'terrain',
       visible: false,
       opacity: 0.45,
-      legend: 'Hướng phơi sườn N/E/S/W tính từ DEM',
-      attribution: 'DEM Aspect Analysis',
-      source: hasDemPack ? 'Local DEM PMTiles' : 'Chưa có DEM offline',
-      offlineReady: hasDemPack,
+      legend: 'Phân tích hướng sườn tại điểm chạm; chưa có lớp tô màu toàn bản đồ.',
+      attribution: 'DEM point analysis',
+      source: hasDemPack ? 'Có DEM cho phân tích điểm' : 'Chưa có DEM offline',
+      offlineReady: false,
       onlineOnly: false,
       updatedAt: packDate
     },
@@ -185,7 +202,7 @@ export function createDefaultLayerRegistry(installedPacks: InstalledRegionPack[]
       opacity: 1,
       legend: 'Nguồn nước, bãi cắm trại, bãi xe, điểm cứu hộ',
       attribution: 'Mountain Data',
-      source: 'Mountain DB (Offline)',
+      source: hasPoiVector ? 'Region Pack Offline + Mountain DB' : 'Mountain DB (Local)',
       offlineReady: true,
       onlineOnly: false,
       updatedAt: null

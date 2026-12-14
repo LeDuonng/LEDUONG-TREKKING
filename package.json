@@ -1,42 +1,36 @@
 {
-  "name": "le-duong-trekking-v3",
-  "version": "3.0.0",
+  "name": "le-duong-trekking",
   "private": true,
+  "version": "3.1.1",
   "type": "module",
-  "description": "▲ LE DUONG TREKKING V3 – Premium Outdoor Navigation Platform (Offline-First)",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
+    "dev": "vite --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e_chrome_m1.mjs",
-    "test:m2": "node tests/e2e_chrome_m2.mjs",
-    "test:m3": "node tests/e2e_chrome_m3.mjs",
-    "test:m4": "node tests/e2e_chrome_m4.mjs",
-    "test:m5": "node tests/e2e_chrome_m5_qa.mjs",
-    "cap:sync": "npx cap sync android"
+    "build": "tsc --noEmit && vite build",
+    "cap:sync": "cap sync android",
+    "android:sync": "npm run build && cap sync android"
   },
   "dependencies": {
-    "@capacitor/app": "^9.0.2",
-    "@capacitor/core": "^9.2.0",
-    "@capacitor/filesystem": "^9.0.0",
-    "@types/qrcode": "^1.5.6",
-    "fflate": "^0.8.4",
-    "lucide": "^1.91.0",
-    "maplibre-gl": "^6.22.0",
-    "pmtiles": "^4.5.0",
-    "qrcode": "^1.5.4"
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "fflate": "0.8.2",
+    "lucide": "1.91.0",
+    "maplibre-gl": "4.7.1",
+    "pmtiles": "3.2.0",
+    "qrcode": "1.5.4",
+    "@capacitor/splash-screen": "9.0.2"
   },
   "devDependencies": {
-    "@capacitor/android": "^9.2.0",
-    "@capacitor/cli": "^9.2.0",
-    "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^22.0.0",
-    "jsdom": "^26.1.0",
-    "tailwindcss": "^4.3.5",
-    "typescript": "^5.8.3",
-    "vite": "^8.4.2",
-    "vitest": "^5.1.2"
+    "@capacitor/cli": "9.2.0",
+    "@tailwindcss/vite": "4.1.17",
+    "@types/qrcode": "1.5.6",
+    "typescript": "5.9.3",
+    "vite": "7.2.2",
+    "vitest": "4.0.8"
+  },
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=12.0.0"
   }
 }

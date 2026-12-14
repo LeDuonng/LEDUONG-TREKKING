@@ -113,17 +113,7 @@ export function renderDataManagerView(container: HTMLElement, store: AppStore): 
   routeBtn.appendChild(createEl('span', '', 'Nhập tệp GPX / KML / KMZ / GeoJSON'));
   routeBtn.onclick = () => routeIn.click();
 
-  const seedBtn = createEl('button', 'w-full py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold');
-  seedBtn.type = 'button';
-  seedBtn.textContent = 'Nạp lại gói dữ liệu mẫu Núi Bà Đen (từ data/baden_pack.json)';
-  seedBtn.onclick = async () => {
-    try {
-      await store.reinstallBadenStarterPack();
-      showToast('Đã nạp gói dữ liệu Núi Bà Đen từ tệp pack cục bộ.', 'success');
-    } catch (err) {
-      showToast((err as Error).message || 'Không nạp được gói dữ liệu.', 'error');
-    }
-  };
+  const dataNote = createEl('p', 'rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-3 text-[11px] leading-relaxed text-slate-500', 'Không đính kèm GPX hoặc dữ liệu địa điểm chưa xác minh. Hãy tạo Mountain mới hoặc nhập tuyến GPX/KML/KMZ/GeoJSON do bạn có nguồn tin cậy.');
 
   const statsBox = createEl('div', 'p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 font-mono text-[11px] space-y-1', 'Đang thống kê cơ sở dữ liệu...');
   void store.getStorageStats().then((st) => {
@@ -137,7 +127,7 @@ export function renderDataManagerView(container: HTMLElement, store: AppStore): 
     for (const r of rows) statsBox.appendChild(createEl('div', '', r));
   });
 
-  packCard.append(routeIn, routeBtn, seedBtn, statsBox);
+  packCard.append(routeIn, routeBtn, dataNote, statsBox);
   cards.append(backupCard, packCard);
   container.appendChild(cards);
 }

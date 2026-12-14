@@ -34,8 +34,9 @@ export class OutdoorToolsController {
     const mtn = this.store.getActiveMountain();
     const trail = this.store.getActiveTrail();
 
-    const defaultLat = snap.lastFix?.lat ?? mtn?.lat ?? trail?.segments[0]?.[0]?.lat ?? 11.3727;
-    const defaultLon = snap.lastFix?.lon ?? mtn?.lon ?? trail?.segments[0]?.[0]?.lon ?? 106.1676;
+    const defaultLat = snap.lastFix?.lat ?? mtn?.lat ?? trail?.segments[0]?.[0]?.lat ?? null;
+    const defaultLon = snap.lastFix?.lon ?? mtn?.lon ?? trail?.segments[0]?.[0]?.lon ?? null;
+    const hasDefaultCoords = Number.isFinite(defaultLat) && Number.isFinite(defaultLon);
 
     const head = createEl('div');
     head.appendChild(createEl('p', 'text-xs font-bold text-emerald-700 dark:text-emerald-400', 'OUTDOOR TOOLKIT'));
@@ -111,15 +112,15 @@ export class OutdoorToolsController {
     // 2. Sun & Turnaround Calculator
     const sunCard = createEl('div', 'surface-card rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3 text-xs');
     sunCard.appendChild(createEl('h3', 'font-bold text-sm', 'Mặt trời & Giờ Quay Đầu (Offline NOAA)'));
-    const sun = calculateSunAndTurnaround(defaultLat, defaultLon, new Date());
     const sunGrid = createEl('div', 'grid grid-cols-2 gap-2 font-mono');
+    const sun = hasDefaultCoords ? calculateSunAndTurnaround(Number(defaultLat), Number(defaultLon), new Date()) : null;
     for (const [k, v] of [
-      ['Mặt trời mọc', sun.sunriseText],
-      ['Mặt trời lặn', sun.sunsetText],
-      ['Giờ vàng (Golden Hour)', sun.goldenHourStartText],
-      ['Ánh sáng còn lại', sun.remainingDaylightMin != null ? `${sun.remainingDaylightMin} phút` : '--'],
-      ['Giờ quay đầu khuyến nghị', sun.suggestedTurnaroundText],
-      ['Tọa độ tính toán', `${defaultLat.toFixed(4)}, ${defaultLon.toFixed(4)}`]
+      ['Mặt trời mọc', sun?.sunriseText ?? 'Nhập/chọn tọa độ'],
+      ['Mặt trời lặn', sun?.sunsetText ?? 'Nhập/chọn tọa độ'],
+      ['Giờ vàng (Golden Hour)', sun?.goldenHourStartText ?? '--'],
+      ['Ánh sáng còn lại', sun?.remainingDaylightMin != null ? `${sun.remainingDaylightMin} phút` : '--'],
+      ['Giờ quay đầu khuyến nghị', sun?.suggestedTurnaroundText ?? '--'],
+      ['Tọa độ tính toán', hasDefaultCoords ? `${Number(defaultLat).toFixed(4)}, ${Number(defaultLon).toFixed(4)}` : 'Chưa có tọa độ']
     ] as const) {
       const b = createEl('div', 'p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50');
       b.appendChild(createEl('div', 'text-[10px] font-sans text-slate-500', k));
@@ -127,6 +128,7 @@ export class OutdoorToolsController {
       sunGrid.appendChild(b);
     }
     sunCard.appendChild(sunGrid);
+    sunCard.appendChild(createEl('p', 'text-[11px] text-slate-500', 'Kết quả chỉ dùng tọa độ GPS, núi hoặc tuyến đường đã chọn. Khi chưa có tọa độ, không sử dụng vị trí mẫu.'));
     grid.appendChild(sunCard);
     container.appendChild(grid);
 
@@ -136,9 +138,9 @@ export class OutdoorToolsController {
 
     const row = createEl('div', 'grid grid-cols-1 sm:grid-cols-3 gap-2');
     const latIn = createEl('input', 'rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-mono');
-    latIn.type = 'number'; latIn.step = '0.000001'; latIn.value = defaultLat.toFixed(6);
+    latIn.type = 'number'; latIn.step = '0.000001'; latIn.value = hasDefaultCoords ? Number(defaultLat).toFixed(6) : ''; latIn.placeholder = 'Vĩ độ';
     const lonIn = createEl('input', 'rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-mono');
-    lonIn.type = 'number'; lonIn.step = '0.000001'; lonIn.value = defaultLon.toFixed(6);
+    lonIn.type = 'number'; lonIn.step = '0.000001'; lonIn.value = hasDefaultCoords ? Number(defaultLon).toFixed(6) : ''; lonIn.placeholder = 'Kinh độ';
     const plusIn = createEl('input', 'rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-mono uppercase');
     plusIn.placeholder = 'Hoặc nhập Plus Code...';
     row.append(latIn, lonIn, plusIn);
@@ -147,6 +149,10 @@ export class OutdoorToolsController {
     const refreshConv = () => {
       const lat = Number(latIn.value);
       const lon = Number(lonIn.value);
+      if (!latIn.value.trim() || !lonIn.value.trim()) {
+        outBox.textContent = 'Nhập vĩ độ và kinh độ, hoặc chọn GPS / núi / cung đường để hiển thị kết quả.';
+        return;
+      }
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -80 || lat > 84 || lon < -180 || lon > 180) {
         outBox.textContent = 'Tọa độ nằm ngoài vùng hợp lệ.';
         return;

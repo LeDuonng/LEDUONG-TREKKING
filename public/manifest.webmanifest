@@ -1,32 +1,18 @@
 {
+  "id": "/",
   "name": "▲ LE DUONG TREKKING",
-  "short_name": "LE DUONG TREKKING",
-  "description": "Nền tảng trekking và điều hướng ngoài trời Offline-First.",
-  "lang": "vi",
+  "short_name": "LE DUONG TREK",
+  "description": "Nền tảng lập kế hoạch, dẫn đường và ghi lại hành trình trekking.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#064e3b",
-  "theme_color": "#064e3b",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#07130f",
+  "theme_color": "#07130f",
+  "lang": "vi",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }

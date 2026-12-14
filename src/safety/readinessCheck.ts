@@ -58,7 +58,7 @@ export function evaluateTripReadiness(input: ReadinessInput): ReadinessReport {
     label: 'Quyền định vị GPS',
     status: input.gpsPermissionState === 'granted' ? 'ok' : input.gpsPermissionState === 'denied' ? 'fail' : 'warn',
     detail: `Trạng thái: ${input.gpsPermissionState}`,
-    fixHint: 'Cấp quyền Vị trí chính xác (Và Luôn cho phép trên Android nếu ghi nền).'
+    fixHint: 'Cấp quyền vị trí khi dùng ứng dụng, bật dịch vụ vị trí và bắt đầu GPS khi app đang mở. Không xin quyền Luôn cho phép cho luồng Foreground Service do người dùng chủ động bắt đầu.'
   });
 
   items.push({
@@ -73,19 +73,19 @@ export function evaluateTripReadiness(input: ReadinessInput): ReadinessReport {
     id: 'battery',
     label: 'Mức pin & Tối ưu pin',
     status:
-      input.batteryPct !== null && input.batteryPct < 25
+      input.batteryPct !== null && input.batteryPct < 20
         ? 'fail'
-        : input.isIgnoringBatteryOpt === false
+        : input.batteryPct !== null && input.batteryPct < 35
           ? 'warn'
           : 'ok',
     detail: `${input.batteryPct !== null ? `${input.batteryPct}%` : 'Pin không rõ'} • ${
       input.isIgnoringBatteryOpt === true
-        ? 'Đã tắt tối ưu pin'
+        ? 'Ứng dụng đang được miễn tối ưu pin'
         : input.isIgnoringBatteryOpt === false
-          ? 'Chưa bỏ tối ưu pin Android'
-          : 'Web/PWA'
+          ? 'Hệ thống vẫn quản lý pin (trạng thái mặc định)'
+          : 'Không có trạng thái native'
     }`,
-    fixHint: 'Sạc đầy pin, mang sạc dự phòng và xem Hướng dẫn tối ưu pin theo hãng máy.'
+    fixHint: 'Sạc đủ pin và mang sạc dự phòng. Chỉ cân nhắc đặt app “Không hạn chế” trong cài đặt pin của HyperOS nếu thử nghiệm cho thấy hệ thống ngắt GPS; không cần xin quyền bỏ qua tối ưu pin toàn hệ thống.'
   });
 
   items.push({

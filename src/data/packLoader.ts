@@ -20,10 +20,10 @@ export interface DataPackManifest {
 }
 
 /**
- * Installs an external Mountain/Trail data pack (e.g. data/baden_pack.json)
+ * Installs an external Mountain/Trail data pack (e.g. a user-provided mountain-data-pack.json)
  * instead of hardcoding destination data inside UI code.
  */
-export async function installDataPackFromUrl(db: DatabaseService, packUrl = './data/baden_pack.json'): Promise<{
+export async function installDataPackFromUrl(db: DatabaseService, packUrl: string): Promise<{
   mountain: Mountain;
   trails: Trail[];
   trip: Trip | null;

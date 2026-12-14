@@ -229,24 +229,30 @@ export function renderTripManagerView(container: HTMLElement, store: AppStore): 
   wHead.appendChild(createEl('h3', 'font-bold text-sm', 'Thời tiết (Online / Offline Cache)'));
   const wRefresh = createEl('button', 'text-emerald-700 dark:text-emerald-400 font-bold', 'Cập nhật');
   wRefresh.type = 'button';
+  wRefresh.disabled = false;
   const wBody = createEl('div', 'p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-1', 'Đang kiểm tra cache thời tiết...');
   wHead.appendChild(wRefresh);
   wCard.append(wHead, wBody);
 
   const mtn = store.mountains.find((m) => m.id === activeTrip.mountainId) ?? store.getActiveMountain();
   const trail = store.trails.find((t) => t.id === activeTrip.trailId) ?? store.getActiveTrail();
-  const wLat = mtn?.lat ?? trail?.segments[0]?.[0]?.lat ?? 11.3733;
-  const wLon = mtn?.lon ?? trail?.segments[0]?.[0]?.lon ?? 106.1742;
-  const wKey = `wx:${mtn?.id ?? 'default'}`;
+  const wLat = mtn?.lat ?? trail?.segments[0]?.[0]?.lat ?? null;
+  const wLon = mtn?.lon ?? trail?.segments[0]?.[0]?.lon ?? null;
+  const hasWeatherCoords = wLat !== null && wLon !== null && Number.isFinite(wLat) && Number.isFinite(wLon);
+  const wKey = `wx:${mtn?.id ?? activeTrip.mountainId ?? activeTrip.location}`;
   let cachedWeatherTempMax: number | null = null;
   let cachedWeatherRain: number | null = null;
 
   const loadWeather = async () => {
+    if (!hasWeatherCoords) {
+      wBody.textContent = 'Chưa có tọa độ xác thực cho địa điểm này. Hãy chọn một núi hoặc cung đường có tọa độ trước khi xem thời tiết.';
+      return;
+    }
     const res = await fetchAndCacheWeather(store.db, {
       key: wKey,
       locationName: mtn?.name ?? activeTrip.location,
-      lat: wLat,
-      lon: wLon
+      lat: wLat as number,
+      lon: wLon as number
     });
     wBody.textContent = '';
     if (res.record) {

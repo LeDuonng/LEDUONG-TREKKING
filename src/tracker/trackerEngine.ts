@@ -126,6 +126,14 @@ export class TrackerController {
         });
       }
       if (isAndroidNative()) {
+        const nativeState = await NativeTracking.getServiceState();
+        if (!nativeState.serviceRunning) {
+          // A persisted SQLite session can outlive the Android service after process/force-stop.
+          // Keep the session recoverable, but require a visible user action to start its FGS again.
+          this.session.isPaused = true;
+          this.session.autoPaused = false;
+          await this.persistSessionMeta();
+        }
         await this.syncFromNativeSqlite();
       }
       if (!this.session.isPaused) {
@@ -135,27 +143,37 @@ export class TrackerController {
     }
   }
 
-  async syncFromNativeSqlite(): Promise<number> {
+  async syncFromNativeSqlite(strict = false): Promise<number> {
     if (!isAndroidNative() || !this.session.sessionId) return 0;
+    let totalProcessed = 0;
     try {
-      const res = await NativeTracking.getUnsyncedSamples({
-        sessionId: this.session.sessionId,
-        afterTimestampMs: this.session.lastSyncedNativeTs,
-        limit: 5000
-      });
-      if (!res.samples.length) return 0;
-      for (const s of res.samples) {
-        await this.processRawSample(s, false);
+      // Drain the native queue in bounded pages. This is important when the WebView
+      // was suspended for a long time and finishTracking is called before the next timer tick.
+      for (let page = 0; page < 100; page++) {
+        const res = await NativeTracking.getUnsyncedSamples({
+          sessionId: this.session.sessionId,
+          afterTimestampMs: this.session.lastSyncedNativeTs,
+          limit: 5000
+        });
+        if (!res.samples.length) break;
+        for (const sample of res.samples) {
+          // Keep a second durable copy in IndexedDB. If syncing is interrupted, replay is
+          // deduplicated by (sessionId, timestampMs) instead of losing a partially handled batch.
+          await this.processRawSample(sample, true);
+        }
+        const maxTs = res.samples[res.samples.length - 1]!.timestampMs;
+        await NativeTracking.markSamplesSynced({ sessionId: this.session.sessionId, upToTimestampMs: maxTs });
+        this.session.lastSyncedNativeTs = maxTs;
+        totalProcessed += res.samples.length;
+        await this.persistSessionMeta();
+        if (res.samples.length < 5000) break;
       }
-      const maxTs = res.samples[res.samples.length - 1]!.timestampMs;
-      this.session.lastSyncedNativeTs = maxTs;
-      await NativeTracking.markSamplesSynced({ sessionId: this.session.sessionId, upToTimestampMs: maxTs });
-      await this.persistSessionMeta();
       this.emit();
-      return res.samples.length;
+      return totalProcessed;
     } catch (err) {
       console.warn('Native SQLite sync failed:', err);
-      return 0;
+      if (strict) throw err;
+      return totalProcessed;
     }
   }
 
@@ -182,7 +200,16 @@ export class TrackerController {
     await this.persistSessionMeta();
 
     if (isAndroidNative()) {
-      await NativeTracking.startSession({ sessionId: sid, mode });
+      try {
+        // Native bridge requests runtime location/notification permissions before starting the FGS.
+        await NativeTracking.startSession({ sessionId: sid, mode });
+      } catch (error) {
+        this.session = this.emptySession();
+        this.kalman = new UnifiedKalmanTracker();
+        await this.persistSessionMeta();
+        this.emit();
+        throw error;
+      }
     }
     this.startTimersAndWatchers();
     this.emit();
@@ -191,13 +218,15 @@ export class TrackerController {
   async pauseTracking(autoPaused = false): Promise<void> {
     if (!this.session.isRecording || this.session.isPaused) return;
     this.syncRestAccounting();
+    // Ask Android to pause first. If native pause fails, preserve the active UI state.
+    if (isAndroidNative()) {
+      if (autoPaused) await NativeTracking.setTrackingMode({ mode: 'BATTERY_SAVER' });
+      else await NativeTracking.pauseSession();
+    }
     this.session.isPaused = true;
     this.session.autoPaused = autoPaused;
     this.session.restCount += 1;
     this.stopWatchersOnly();
-    if (isAndroidNative() && !autoPaused) {
-      await NativeTracking.pauseSession();
-    }
     await this.persistSessionMeta();
     this.emit();
   }
@@ -205,13 +234,17 @@ export class TrackerController {
   async resumeTracking(): Promise<void> {
     if (!this.session.isRecording || !this.session.isPaused) return;
     this.syncRestAccounting();
+    const wasAutoPaused = this.session.autoPaused;
+    // Auto-pause deliberately leaves the native FGS collecting low-rate samples
+    // so it can detect movement. Do not start a second native location request.
+    if (isAndroidNative()) {
+      if (wasAutoPaused) await NativeTracking.setTrackingMode({ mode: this.session.mode });
+      else await NativeTracking.resumeSession();
+    }
     this.session.isPaused = false;
     this.session.autoPaused = false;
     this.idleSinceMs = null;
     this.activeSinceResumeMs = Date.now();
-    if (isAndroidNative()) {
-      await NativeTracking.resumeSession();
-    }
     this.startTimersAndWatchers();
     await this.persistSessionMeta();
     this.emit();
@@ -233,8 +266,7 @@ export class TrackerController {
       this.timerHandle = null;
     }
     if (isAndroidNative()) {
-      await this.syncFromNativeSqlite();
-      await NativeTracking.stopSession();
+      await this.syncFromNativeSqlite(true);
     }
 
     const snap = this.getSnapshot();
@@ -263,9 +295,15 @@ export class TrackerController {
       await this.store.db.completeTrackAtomically(report);
     } catch (err) {
       this.finishing = false;
+      // Keep collecting/syncing if the atomic report write failed.
+      if (this.session.isRecording && !this.session.isPaused) this.startTimersAndWatchers();
       throw err;
     }
 
+    if (isAndroidNative()) {
+      try { await NativeTracking.stopSession(); }
+      catch (err) { console.error('Native GPS stop after saved track failed:', err); }
+    }
     this.session = this.emptySession();
     this.kalman = new UnifiedKalmanTracker();
     this.finishing = false;
