@@ -7,6 +7,7 @@ const config: CapacitorConfig = {
   bundledWebRuntime: false,
   android: {
     allowMixedContent: false,
+    webContentsDebuggingEnabled: false,
     backgroundColor: '#07130f'
   },
   plugins: {

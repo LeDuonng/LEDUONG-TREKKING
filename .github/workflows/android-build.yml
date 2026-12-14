@@ -40,23 +40,25 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK Platform 37
-        run: sdkmanager 'platforms;android-37' 'platform-tools'
+      - name: Accept Android SDK Licenses & Ensure Platform 37
+        shell: bash
+        run: |
+          SDKM="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          echo "Using preinstalled sdkmanager: $SDKM"
+          set +o pipefail
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" "platforms;android-37" || "$SDKM" "platforms;android-37.0" || true
+          "$SDKM" "platform-tools" || true
 
       - name: Install dependencies
         run: |
-          npm install
-          npm install-scripts approve esbuild
-          npm install-scripts approve @tailwindcss/oxide
+          npm ci
           npm rebuild esbuild @tailwindcss/oxide
 
-      - name: Run tests and build Web assets
+      - name: Build Web assets and run tests
         run: |
-          npm test
           npm run build
+          npm test
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
@@ -64,8 +66,9 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: |
+          sed -i 's/\r$//' gradlew
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon --console=plain --stacktrace assembleDebug
 
       - name: Prepare named APK asset
         run: |

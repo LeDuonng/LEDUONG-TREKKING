@@ -118,7 +118,7 @@ export class RegionPackManager {
         const safeName = key.replace(/[^A-Za-z0-9_.-]/g, '_');
         const fileHandle = await dir.getFileHandle(safeName, { create: true });
         const writable = await fileHandle.createWritable();
-        await writable.write(bytes);
+        await writable.write(new Uint8Array(bytes));
         await writable.close();
         // Do not retain the full archive in the WebView heap: PMTiles reads use OPFS ranges.
         return 'opfs';

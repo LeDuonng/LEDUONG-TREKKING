@@ -1,10 +1,6 @@
 name: Build Android APK (LE DUONG TREKKING V3)
 
 on:
-  push:
-    branches:
-      - main
-      - master
   workflow_dispatch:
 
 jobs:

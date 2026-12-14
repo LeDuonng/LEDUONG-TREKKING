@@ -9,10 +9,10 @@ function makeHeader(): Uint8Array {
   bytes[100] = 8;
   bytes[101] = 14;
   const view = new DataView(bytes.buffer);
-  view.setInt32(102, 106_100_000, true);
-  view.setInt32(106, 10_700_000, true);
-  view.setInt32(110, 106_900_000, true);
-  view.setInt32(114, 11_200_000, true);
+  view.setInt32(102, 1_061_000_000, true);
+  view.setInt32(106, 107_000_000, true);
+  view.setInt32(110, 1_069_000_000, true);
+  view.setInt32(114, 112_000_000, true);
   return bytes;
 }
 
@@ -34,7 +34,7 @@ describe('PMTiles v3 header validation', () => {
 
   it('rejects malformed geographic bounds', () => {
     const bytes = makeHeader();
-    new DataView(bytes.buffer).setInt32(110, 105_000_000, true);
+    new DataView(bytes.buffer).setInt32(110, 1_050_000_000, true);
     expect(() => parsePmtilesHeader(bytes)).toThrow(/phạm vi địa lý/i);
   });
 });

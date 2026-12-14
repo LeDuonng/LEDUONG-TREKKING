@@ -1,9 +1,6 @@
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { PMTiles, Protocol } from 'pmtiles';
-
-maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import type { GeoPoint, Mountain, Trail, Waypoint } from '../core/types';
 import { haversineMeters } from '../geo/geoMath';
 import {
@@ -432,7 +429,7 @@ export class UnifiedMapEngine {
       bearing: 0,
       maxPitch: preset.maxPitch,
       pixelRatio: preset.pixelRatio,
-      canvasContextAttributes: { antialias: preset.antialias },
+      antialias: preset.antialias,
       maxTileCacheSize: preset.maxTileCacheSize,
       style: this.buildStyleSpec(preset.demMaxZoom)
     });
