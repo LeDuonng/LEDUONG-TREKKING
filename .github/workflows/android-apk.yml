@@ -46,7 +46,8 @@ jobs:
           echo "Using preinstalled sdkmanager: $SDKM"
           set +o pipefail
           yes | "$SDKM" --licenses > /dev/null
-          "$SDKM" "platforms;android-37" || true
+          "$SDKM" "platforms;android-37" || "$SDKM" "platforms;android-37.0" || true
+          ls -la "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms" || true
 
       - name: Cache Gradle packages
         uses: actions/cache@v4
@@ -63,7 +64,7 @@ jobs:
         run: |
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --console=plain --stacktrace
 
       - name: Upload app-debug.apk Artifact
         uses: actions/upload-artifact@v4
