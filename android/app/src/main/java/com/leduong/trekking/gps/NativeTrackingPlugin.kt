@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.location.LocationManagerCompat
 import android.content.pm.PackageManager
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -431,7 +432,7 @@ class NativeTrackingPlugin : Plugin() {
 
     private fun isLocationEnabled(): Boolean {
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        return try { manager.isLocationEnabled } catch (_: Exception) { true }
+        return try { LocationManagerCompat.isLocationEnabled(manager) } catch (_: Exception) { true }
     }
 
     private fun RawGpsSample.toJsObject(): JSObject = JSObject().apply {

@@ -372,7 +372,7 @@ class TrackingForegroundService : Service() {
      */
     private fun refreshXiaomiFocusCapability() {
         if (!::gpsHandlerThread.isInitialized) return
-        gpsHandlerThread.post {
+        Handler(gpsHandlerThread.looper).post {
             val protocol = try {
                 Settings.System.getString(contentResolver, "notification_focus_protocol")?.toIntOrNull() ?: 0
             } catch (_: Exception) { 0 }
